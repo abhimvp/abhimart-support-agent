@@ -1,5 +1,7 @@
 # abhimart support agent
 
+[![tests](https://github.com/abhimvp/abhimart-support-agent/actions/workflows/tests.yml/badge.svg)](https://github.com/abhimvp/abhimart-support-agent/actions/workflows/tests.yml)
+
 A customer support agent for an e-commerce store, built with LangGraph, Gemini, FastAPI and Postgres. All data is synthetic.
 
 The model interprets requests and explains outcomes. Code decides the facts and which actions can run.
@@ -11,6 +13,8 @@ The agent can look up an order by number through a single tool, using the same s
 Each agent run can be traced in LangSmith, showing every model call, tool call, token count and timing.
 
 Customers log in with an email and password and receive a JWT. `POST /chat` and `GET /orders/{id}` require it and only return orders belonging to that customer. The ownership check is enforced in the database query, and the model cannot supply or change the customer. See the [ownership results](docs/agent-runs/004-ownership-check.md) and the [login checks](docs/agent-runs/005-jwt-login.md).
+
+API tests for login and order ownership run on every code change in GitHub Actions, against a fresh database built from the migrations. They make no model calls.
 
 **Known limits:** each chat message starts a new conversation, and tokens cannot be revoked before they expire.
 

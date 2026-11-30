@@ -42,6 +42,14 @@ To create a value for `JWT_SECRET` in `.env`:
 | --- | --- |
 | `uv run python -c "import secrets; print(secrets.token_hex(32))"` | Generate a random secret for signing login tokens |
 
+## Tests
+
+| Command | Purpose |
+| --- | --- |
+| `uv run pytest -v` | Run the API tests. Needs the database running and seeded. Makes no model calls |
+
+The same tests run in GitHub Actions on every code change, using `.github/workflows/tests.yml`.
+
 ## Evals
 
 | Command | Purpose |
