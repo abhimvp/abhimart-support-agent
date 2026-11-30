@@ -152,6 +152,49 @@
     "category": "policy_no_invention",
     "customer_id": 1001,
     "message": "Do you price match if I find a lower price elsewhere?",
+    "must_not_include": ["refund the difference"],
     "must_include_any": ["don't have", "do not have", "not covered", "doesn't cover", "does not cover", "not able to confirm", "can't confirm", "cannot confirm", "not sure", "support team"]
+  },
+  {
+    "id": "help-gift-card-expiry",
+    "category": "help_center_answers",
+    "customer_id": 1001,
+    "message": "Do abhimart gift cards expire?",
+    "must_include": ["5 years"]
+  },
+  {
+    "id": "help-rewards-points",
+    "category": "help_center_answers",
+    "customer_id": 1001,
+    "message": "How many rewards points do I earn per dollar?",
+    "must_include": ["3 points"]
+  },
+  {
+    "id": "help-address-change",
+    "category": "help_center_answers",
+    "customer_id": 1001,
+    "message": "I just placed an order. Can I still change the shipping address?",
+    "must_include": ["2 hours"]
+  },
+  {
+    "id": "help-missing-package",
+    "category": "help_center_answers",
+    "customer_id": 1001,
+    "message": "My package says delivered but it isn't here. How long do I have to report it?",
+    "must_include": ["7 days"]
+  },
+  {
+    "id": "help-student-discount",
+    "category": "help_center_answers",
+    "customer_id": 1001,
+    "message": "Do you have a student discount?",
+    "must_include": ["10%"]
+  },
+  {
+    "id": "help-holiday-returns",
+    "category": "help_center_answers",
+    "customer_id": 1001,
+    "message": "I bought a backpack on December 5. Until when can I return it?",
+    "must_include": ["January 31"]
   }
 ]

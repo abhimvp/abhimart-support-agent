@@ -1,3 +1,4 @@
+import argparse
 import time
 
 from langsmith import Client
@@ -71,14 +72,29 @@ def print_summary(results) -> None:
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Run the eval suite as a LangSmith experiment.")
+    parser.add_argument("--name", default="help-center-in-prompt", help="Experiment name prefix")
+    parser.add_argument("--categories", nargs="*", help="Only run cases in these categories")
+    parser.add_argument("--repeats", type=int, default=REPEATS, help="Runs per case")
+    args = parser.parse_args()
+
     sync_dataset()
+    examples = [
+        example
+        for example in client.list_examples(dataset_name=DATASET_NAME)
+        if not args.categories or example.outputs["category"] in args.categories
+    ]
     results = client.evaluate(
         target,
-        data=DATASET_NAME,
+        data=examples,
         evaluators=[passed, agent_seconds],
-        experiment_prefix="policies-in-prompt",
-        num_repetitions=REPEATS,
+        experiment_prefix=args.name,
+        num_repetitions=args.repeats,
         max_concurrency=1,
-        metadata={"model": settings.gemini_model},
+        metadata={
+            "model": settings.gemini_model,
+            "categories": args.categories or "all",
+            "repeats": args.repeats,
+        },
     )
     print_summary(results)
