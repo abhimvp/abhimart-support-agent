@@ -60,7 +60,7 @@ flowchart LR
 ```
 
 1. `/chat` puts the customer ID from the token into the run configuration. Evals and the terminal set the same value directly. It does not go through the model.
-2. The agent node sends the system prompt, the conversation and the tool definition to Gemini 3.5 Flash Lite, which either replies or requests `lookup_order` with an order number.
+2. The agent node sends the system prompt, the conversation and the tool definition to Gemini 3.5 Flash Lite, which either replies or requests `lookup_order` with an order number. The system prompt includes all four policy documents from `policies/`, loaded once at startup.
 3. The tools node runs `lookup_order`, which reads the customer ID from `ToolRuntime`. The model cannot see or change it.
 4. The result goes back to the agent node, and Gemini writes the reply.
 
