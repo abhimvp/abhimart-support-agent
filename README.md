@@ -29,6 +29,7 @@ See the [current architecture](docs/architecture.md).
 | [003](docs/agent-runs/003-before-login-baseline.md) | Evaluation | Tests could not say who was asking, so a fix that blocked everyone would have passed | Each case acts as a specific customer, with owner and anonymous cases added | Baseline before login: owner access 6/6, data protection 0/12 |
 | [004](docs/agent-runs/004-ownership-check.md) | Tools and identity | Any customer could read any order | Ownership enforced in the query, with identity hidden from the model | Data protection 0/12 to 12/12, owner access stayed 6/6 |
 | [005](docs/agent-runs/005-jwt-login.md) | API and auth | The API had no login, so `/chat` had no customer and `/orders` returned any order | JWT login, with both routes passing the token's customer to the ownership check | 11/11 API checks passed, including 404 for other customers' orders and 401 without a valid token |
+| [006](docs/agent-runs/006-before-policies.md) | Knowledge | The agent has no access to store policies | Added policy documents and policy eval cases, before any fix | Policy answers 0/10: the agent invented confident wrong policies, such as a 15% restocking fee instead of 12% |
 
 ## Run it
 
