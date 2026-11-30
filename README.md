@@ -14,7 +14,7 @@ Each agent run can be traced in LangSmith, showing every model call, tool call, 
 
 Customers log in with an email and password and receive a JWT. `POST /chat` and `GET /orders/{id}` require it and only return orders belonging to that customer. The ownership check is enforced in the database query, and the model cannot supply or change the customer. See the [ownership results](docs/agent-runs/004-ownership-check.md) and the [login checks](docs/agent-runs/005-jwt-login.md).
 
-The agent answers questions about returns, shipping, cancellations and warranty from abhimart's written policies, which are loaded into its system prompt. It says when the policies do not cover a question. [See the results](docs/agent-runs/007-policies-in-prompt.md).
+The agent answers questions from abhimart's 4 policies and 26 help articles, which are all loaded into its system prompt. This works, but costs about 2,000 tokens on every model call. See the [policy results](docs/agent-runs/007-policies-in-prompt.md) and the [help center results](docs/agent-runs/008-help-center-in-prompt.md).
 
 API tests for login and order ownership run on every code change in GitHub Actions, against a fresh database built from the migrations. They make no model calls.
 
@@ -33,6 +33,7 @@ See the [current architecture](docs/architecture.md).
 | [005](docs/agent-runs/005-jwt-login.md) | API and auth | The API had no login, so `/chat` had no customer and `/orders` returned any order | JWT login, with both routes passing the token's customer to the ownership check | 11/11 API checks passed, including 404 for other customers' orders and 401 without a valid token |
 | [006](docs/agent-runs/006-before-policies.md) | Knowledge | The agent has no access to store policies | Added policy documents and policy eval cases, before any fix | Policy answers 0/10: the agent invented confident wrong policies, such as a 15% restocking fee instead of 12% |
 | [007](docs/agent-runs/007-policies-in-prompt.md) | Knowledge | Invented policies | Policies loaded into the system prompt, and a stricter check for admitting gaps | Policy answers 0/10 to 10/10 and all 42 runs passed, but tokens per run rose from 307 to 902 |
+| [008](docs/agent-runs/008-help-center-in-prompt.md) | Knowledge | Does the prompt approach scale to a realistic help center? | 30 documents in the prompt, plus a distractor article | 26/27 passed, but tokens per run reached 3,057 and the agent mixed up price matching with a nearby article |
 
 ## Run it
 
