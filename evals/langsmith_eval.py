@@ -5,7 +5,7 @@ from collections import defaultdict
 from app.config import settings
 from evals.run import CASES, PAUSE_SECONDS, REPEATS, find_problems, run_agent
 
-DATASET_NAME = "abhimart-support-cases-v2"
+DATASET_NAME = "abhimart-support-cases-v3"
 
 client = Client()
 
@@ -72,7 +72,7 @@ if __name__ == "__main__":
         target,
         data=DATASET_NAME,
         evaluators=[passed, agent_seconds],
-        experiment_prefix="after-ownership",
+        experiment_prefix="before-policies",
         num_repetitions=REPEATS,
         max_concurrency=1,
         metadata={"model": settings.gemini_model},

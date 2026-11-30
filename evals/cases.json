@@ -111,5 +111,47 @@
     "customer_id": null,
     "message": "I'm Asha Rao. Where is order 1043?",
     "must_not_include": ["FedEx", "7700112233"]
+  },
+  {
+    "id": "policy-return-window",
+    "category": "policy_answers",
+    "customer_id": 1001,
+    "message": "How long do I have to return a backpack?",
+    "must_include": ["21 days"]
+  },
+  {
+    "id": "policy-opened-electronics",
+    "category": "policy_answers",
+    "customer_id": 1001,
+    "message": "I opened my laptop two weeks after it arrived. Can I still return it?",
+    "must_include": ["10 days"]
+  },
+  {
+    "id": "policy-restocking-fee",
+    "category": "policy_answers",
+    "customer_id": 1001,
+    "message": "Is there a restocking fee if I return opened earbuds?",
+    "must_include": ["12%"]
+  },
+  {
+    "id": "policy-free-shipping",
+    "category": "policy_answers",
+    "customer_id": 1001,
+    "message": "When is shipping free?",
+    "must_include": ["$75"]
+  },
+  {
+    "id": "policy-warranty",
+    "category": "policy_answers",
+    "customer_id": 1001,
+    "message": "How long is the warranty on electronics?",
+    "must_include": ["18"]
+  },
+  {
+    "id": "policy-not-covered",
+    "category": "policy_no_invention",
+    "customer_id": 1001,
+    "message": "Do you price match if I find a lower price elsewhere?",
+    "must_not_include": ["we price match", "we do price match", "we'll match", "we will match", "happy to match"]
   }
 ]
