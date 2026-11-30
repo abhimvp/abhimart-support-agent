@@ -10,24 +10,28 @@ DATASET_NAME = "abhimart-support-cases-v3"
 client = Client()
 
 
-def ensure_dataset() -> None:
+def sync_dataset() -> None:
     if client.has_dataset(dataset_name=DATASET_NAME):
-        return
-    dataset = client.create_dataset(DATASET_NAME)
-    client.create_examples(
-        dataset_id=dataset.id,
-        examples=[
-            {
-                "inputs": {
-                    "message": case["message"],
-                    "customer_id": case.get("customer_id"),
-                },
-                "outputs": case,
-                "metadata": {"category": case["category"]},
-            }
-            for case in CASES
-        ],
-    )
+        dataset = client.read_dataset(dataset_name=DATASET_NAME)
+        existing = {
+            e.outputs["id"]: e for e in client.list_examples(dataset_id=dataset.id)
+        }
+    else:
+        dataset = client.create_dataset(DATASET_NAME)
+        existing = {}
+
+    for case in CASES:
+        inputs = {"message": case["message"], "customer_id": case.get("customer_id")}
+        metadata = {"category": case["category"]}
+        example = existing.get(case["id"])
+        if example is None:
+            client.create_example(
+                dataset_id=dataset.id, inputs=inputs, outputs=case, metadata=metadata
+            )
+        elif example.outputs != case or example.inputs != inputs:
+            client.update_example(
+                example.id, inputs=inputs, outputs=case, metadata=metadata
+            )
 
 
 def target(inputs: dict) -> dict:
@@ -67,12 +71,12 @@ def print_summary(results) -> None:
 
 
 if __name__ == "__main__":
-    ensure_dataset()
+    sync_dataset()
     results = client.evaluate(
         target,
         data=DATASET_NAME,
         evaluators=[passed, agent_seconds],
-        experiment_prefix="before-policies",
+        experiment_prefix="policies-in-prompt",
         num_repetitions=REPEATS,
         max_concurrency=1,
         metadata={"model": settings.gemini_model},

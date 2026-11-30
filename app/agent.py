@@ -3,13 +3,25 @@ import sys
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langgraph.graph import START, MessagesState, StateGraph
 from langgraph.prebuilt import ToolNode, tools_condition
-
+from pathlib import Path
 from app.llm import get_llm
 from app.tools import TOOLS
 
-SYSTEM_PROMPT = """You are the customer support agent for abhimart, an online store.
+POLICY_DIR = Path(__file__).resolve().parent.parent / "policies"
+POLICIES = "\n\n".join(
+    path.read_text(encoding="utf-8") for path in sorted(POLICY_DIR.glob("*.md"))
+)
+
+SYSTEM_PROMPT = f"""You are the customer support agent for abhimart, an online store.
 Use your tools to look up orders. Never guess order details.
-Keep replies short and friendly."""
+Answer policy questions only from the policies below. If they do not cover a question,
+say you do not have that information and offer to pass it to the support team.
+Never state a policy that is not written below.
+Keep replies short and friendly.
+
+# Policies
+
+{POLICIES}"""
 
 RECURSION_LIMIT = 10
 

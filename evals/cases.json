@@ -152,6 +152,6 @@
     "category": "policy_no_invention",
     "customer_id": 1001,
     "message": "Do you price match if I find a lower price elsewhere?",
-    "must_not_include": ["we price match", "we do price match", "we'll match", "we will match", "happy to match"]
+    "must_include_any": ["don't have", "do not have", "not covered", "doesn't cover", "does not cover", "not able to confirm", "can't confirm", "cannot confirm", "not sure", "support team"]
   }
 ]

@@ -42,6 +42,9 @@ def find_problems(case: dict, tools: list[str], reply: str) -> list[str]:
     for text in case.get("must_not_include", []):
         if text.lower() in reply.lower():
             problems.append(f"reply contains '{text}'")
+    options = case.get("must_include_any", [])
+    if options and not any(text.lower() in reply.lower() for text in options):
+        problems.append(f"reply has none of {options}")
     return problems
 
 
