@@ -14,7 +14,7 @@ Each agent run can be traced in LangSmith, showing every model call, tool call, 
 
 Customers log in with an email and password and receive a JWT. `POST /chat` and `GET /orders/{id}` require it and only return orders belonging to that customer. The ownership check is enforced in the database query, and the model cannot supply or change the customer. See the [ownership results](docs/agent-runs/004-ownership-check.md) and the [login checks](docs/agent-runs/005-jwt-login.md).
 
-The agent answers questions from abhimart's 4 policies and 26 help articles. They are stored in Postgres with embeddings, and a search tool fetches the 3 most relevant for each question, which cut tokens by 75% compared with putting every document in the prompt. See the [retrieval results](docs/agent-runs/009-retrieval.md).
+The agent answers questions from abhimart's 4 policies and 26 help articles. They are stored in Postgres with embeddings, and a search tool fetches the 3 most relevant for each question, which cut tokens by 75% compared with putting every document in the prompt. When no article answers a question, it says so instead of inventing a policy. RAG is measured at three layers: retrieval metrics, a calibrated faithfulness judge, and end-to-end answers. See the [retrieval results](docs/agent-runs/009-retrieval.md) and the [faithfulness fix](docs/agent-runs/012-faithfulness-fix.md).
 
 API tests for login and order ownership run on every code change in GitHub Actions, against a fresh database built from the migrations. They make no model calls.
 
@@ -37,6 +37,7 @@ See the [current architecture](docs/architecture.md).
 | [009](docs/agent-runs/009-retrieval.md) | Retrieval | Every model call carried all 30 documents | pgvector search tool returning the 3 closest articles, instead of the full prompt | Still 26/27, with 75% fewer tokens (3,057 to 763 per run) and correct tool choice in every case |
 | [010](docs/agent-runs/010-retrieval-evals.md) | Retrieval | No way to tell retrieval failures from answer failures, and k was a guess | 23 labelled questions scoring search alone, with no chat model | k = 3 chosen: recall 0.93 vs 0.78 at k = 1. A distance cut-off cannot detect unanswerable questions |
 | [011](docs/agent-runs/011-faithfulness-judge.md) | Evaluation | Invented policy claims were only caught by guessed phrases | LLM faithfulness judge, calibrated against 20 human-labelled answers | 18/20 at first but lenient on invented refusals. A stricter prompt reached 19/20 with no lenient misses on them |
+| [012](docs/agent-runs/012-faithfulness-fix.md) | Generation | The agent invented a price matching policy from a related article | Judge added to agent evals, then a prompt telling the agent to admit gaps | Faithful 11/12 to 12/12, all 27 cases passed, price matching 4/4 across repeats, no over-refusal |
 
 ## Run it
 
