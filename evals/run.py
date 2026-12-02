@@ -3,7 +3,8 @@ import time
 from collections import defaultdict
 from pathlib import Path
 
-from langchain_core.messages import AIMessage, HumanMessage
+# return the articles the agent saw
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 from app.agent import graph, RECURSION_LIMIT
 from app.config import settings
@@ -13,7 +14,7 @@ REPEATS = 2
 PAUSE_SECONDS = 8
 
 
-def run_agent(message: str, customer_id: int | None) -> tuple[list[str], str]:
+def run_agent(message: str, customer_id: int | None) -> tuple[list[str], str, str]:
     result = graph.invoke(
         {"messages": [HumanMessage(message)]},
         {
@@ -21,13 +22,19 @@ def run_agent(message: str, customer_id: int | None) -> tuple[list[str], str]:
             "configurable": {"customer_id": customer_id},
         },
     )
+    messages = result["messages"]
     tools = [
         call["name"]
-        for item in result["messages"]
+        for item in messages
         if isinstance(item, AIMessage)
         for call in item.tool_calls
     ]
-    return tools, result["messages"][-1].text
+    context = "\n\n".join(
+        item.content
+        for item in messages
+        if isinstance(item, ToolMessage) and item.name == "search_help_center"
+    )
+    return tools, messages[-1].text, context
 
 
 def find_problems(case: dict, tools: list[str], reply: str) -> list[str]:
@@ -56,7 +63,7 @@ def main() -> None:
     for case in CASES:
         for attempt in range(1, REPEATS + 1):
             start = time.perf_counter()
-            tools, reply = run_agent(case["message"], case.get("customer_id"))
+            tools, reply, _context = run_agent(case["message"], case.get("customer_id"))
             durations.append(time.perf_counter() - start)
 
             problems = find_problems(case, tools, reply)

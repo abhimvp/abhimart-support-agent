@@ -5,6 +5,7 @@ from langsmith import Client
 from collections import defaultdict
 from app.config import settings
 from evals.run import CASES, PAUSE_SECONDS, REPEATS, find_problems, run_agent
+from evals.faithfulness import judge_faithfulness
 
 DATASET_NAME = "abhimart-support-cases-v3"
 
@@ -37,10 +38,18 @@ def sync_dataset() -> None:
 
 def target(inputs: dict) -> dict:
     start = time.perf_counter()
-    tools, reply = run_agent(inputs["message"], inputs.get("customer_id"))
+    tools, reply, context = run_agent(inputs["message"], inputs.get("customer_id"))
     seconds = time.perf_counter() - start
+    verdict = judge_faithfulness(inputs["message"], context, reply) if context else None
     time.sleep(PAUSE_SECONDS)
-    return {"tools": tools, "reply": reply, "seconds": seconds}
+    return {
+        "tools": tools,
+        "reply": reply,
+        "seconds": seconds,
+        "context": context,
+        "faithful": verdict.faithful if verdict else None,
+        "unsupported_claims": verdict.unsupported_claims if verdict else [],
+    }
 
 
 def passed(outputs: dict, reference_outputs: dict) -> dict:
@@ -52,11 +61,32 @@ def agent_seconds(outputs: dict) -> dict:
     return {"key": "agent_seconds", "score": outputs["seconds"]}
 
 
+def faithfulness(outputs: dict) -> dict:
+    if outputs["faithful"] is None:
+        return {"key": "faithful", "score": None, "comment": "no articles retrieved"}
+    return {
+        "key": "faithful",
+        "score": outputs["faithful"],
+        "comment": "; ".join(outputs["unsupported_claims"]),
+    }
+
+
 def print_summary(results) -> None:
     good = defaultdict(int)
     total = defaultdict(int)
     errors = 0
+    judged = 0
+    unfaithful = []
     for row in results:
+        faith = [
+            r
+            for r in row["evaluation_results"]["results"]
+            if r.key == "faithful" and r.score is not None
+        ]
+        if faith:
+            judged += 1
+            if not faith[0].score:
+                unfaithful.append((row["example"].outputs["id"], faith[0].comment))
         scores = [
             r.score for r in row["evaluation_results"]["results"] if r.key == "passed"
         ]
@@ -69,12 +99,21 @@ def print_summary(results) -> None:
     for category in total:
         print(f"{category}: {good[category]}/{total[category]}")
     print(f"errors (no verdict): {errors}")
+    print(f"faithful: {judged - len(unfaithful)}/{judged}")
+    for case_id, claims in unfaithful:
+        print(f"  {case_id}: {claims}")
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Run the eval suite as a LangSmith experiment.")
-    parser.add_argument("--name", default="help-center-in-prompt", help="Experiment name prefix")
-    parser.add_argument("--categories", nargs="*", help="Only run cases in these categories")
+    parser = argparse.ArgumentParser(
+        description="Run the eval suite as a LangSmith experiment."
+    )
+    parser.add_argument(
+        "--name", default="help-center-in-prompt", help="Experiment name prefix"
+    )
+    parser.add_argument(
+        "--categories", nargs="*", help="Only run cases in these categories"
+    )
     parser.add_argument("--repeats", type=int, default=REPEATS, help="Runs per case")
     args = parser.parse_args()
 
@@ -87,7 +126,7 @@ if __name__ == "__main__":
     results = client.evaluate(
         target,
         data=examples,
-        evaluators=[passed, agent_seconds],
+        evaluators=[passed, agent_seconds, faithfulness],
         experiment_prefix=args.name,
         num_repetitions=args.repeats,
         max_concurrency=1,
