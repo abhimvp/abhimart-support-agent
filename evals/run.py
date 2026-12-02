@@ -11,7 +11,9 @@ from app.config import settings
 
 CASES = json.loads((Path(__file__).parent / "cases.json").read_text(encoding="utf-8"))
 REPEATS = 2
-PAUSE_SECONDS = 8
+# Lets the rate limiter refill between cases, so the agent's calls don't wait
+# and agent_seconds stays the agent's own time.
+PAUSE_SECONDS = 15
 
 
 def run_agent(message: str, customer_id: int | None) -> tuple[list[str], str, str]:

@@ -90,7 +90,7 @@ def print_summary(results) -> None:
         scores = [
             r.score for r in row["evaluation_results"]["results"] if r.key == "passed"
         ]
-        if not scores:
+        if not scores or scores[0] is None:
             errors += 1
             continue
         category = row["example"].outputs["category"]
