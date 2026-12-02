@@ -35,6 +35,7 @@ See the [current architecture](docs/architecture.md).
 | [007](docs/agent-runs/007-policies-in-prompt.md) | Knowledge | Invented policies | Policies loaded into the system prompt, and a stricter check for admitting gaps | Policy answers 0/10 to 10/10 and all 42 runs passed, but tokens per run rose from 307 to 902 |
 | [008](docs/agent-runs/008-help-center-in-prompt.md) | Knowledge | Does the prompt approach scale to a realistic help center? | 30 documents in the prompt, plus a distractor article | 26/27 passed, but tokens per run reached 3,057 and the agent mixed up price matching with a nearby article |
 | [009](docs/agent-runs/009-retrieval.md) | Retrieval | Every model call carried all 30 documents | pgvector search tool returning the 3 closest articles, instead of the full prompt | Still 26/27, with 75% fewer tokens (3,057 to 763 per run) and correct tool choice in every case |
+| [010](docs/agent-runs/010-retrieval-evals.md) | Retrieval | No way to tell retrieval failures from answer failures, and k was a guess | 23 labelled questions scoring search alone, with no chat model | k = 3 chosen: recall 0.93 vs 0.78 at k = 1. A distance cut-off cannot detect unanswerable questions |
 
 ## Run it
 

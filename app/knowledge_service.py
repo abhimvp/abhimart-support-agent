@@ -19,10 +19,9 @@ class SearchResult:
     distance: float
 
 
-def search_articles(
-    session: Session, question: str, top_k: int = DEFAULT_TOP_K
+def nearest_articles(
+    session: Session, vector: list[float], top_k: int = DEFAULT_TOP_K
 ) -> list[SearchResult]:
-    vector = get_embeddings().embed_query(question, task_type="RETRIEVAL_QUERY")
     distance = HelpArticle.embedding.cosine_distance(vector)
     rows = session.execute(
         select(
@@ -38,6 +37,13 @@ def search_articles(
         SearchResult(row.slug, row.title, row.content, float(row.distance))
         for row in rows
     ]
+
+
+def search_articles(
+    session: Session, question: str, top_k: int = DEFAULT_TOP_K
+) -> list[SearchResult]:
+    vector = get_embeddings().embed_query(question, task_type="RETRIEVAL_QUERY")
+    return nearest_articles(session, vector, top_k)
 
 
 if __name__ == "__main__":

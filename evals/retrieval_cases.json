@@ -1,0 +1,124 @@
+[
+  {
+    "question": "How long do I have to return a backpack?",
+    "type": "direct",
+    "relevant": ["policies/returns"]
+  },
+  {
+    "question": "Do gift cards expire?",
+    "type": "direct",
+    "relevant": ["help_center/gift-cards"]
+  },
+  {
+    "question": "How many rewards points do I earn per dollar?",
+    "type": "direct",
+    "relevant": ["help_center/rewards-program"]
+  },
+  {
+    "question": "How long does standard shipping take?",
+    "type": "direct",
+    "relevant": ["policies/shipping"]
+  },
+  {
+    "question": "How long is the warranty on electronics?",
+    "type": "direct",
+    "relevant": ["policies/warranty"]
+  },
+  {
+    "question": "Can I cancel an order that already shipped?",
+    "type": "direct",
+    "relevant": [
+      "policies/cancellations",
+      "help_center/order-cancellation-how-to"
+    ]
+  },
+  {
+    "question": "What payment methods do you accept?",
+    "type": "direct",
+    "relevant": ["help_center/payment-methods"]
+  },
+  {
+    "question": "How do I reset my password?",
+    "type": "direct",
+    "relevant": ["help_center/account-password-reset"]
+  },
+  {
+    "question": "Do you ship to Canada?",
+    "type": "direct",
+    "relevant": ["policies/shipping"]
+  },
+
+  {
+    "question": "Can I swap my backpack for a different color?",
+    "type": "paraphrase",
+    "relevant": ["help_center/exchanges"]
+  },
+  {
+    "question": "My laptop showed up cracked",
+    "type": "paraphrase",
+    "relevant": ["help_center/damaged-items"]
+  },
+  {
+    "question": "The box says delivered but my porch is empty",
+    "type": "paraphrase",
+    "relevant": ["help_center/missing-package"]
+  },
+  {
+    "question": "I'm in college, any deals for me?",
+    "type": "paraphrase",
+    "relevant": ["help_center/student-discount"]
+  },
+  {
+    "question": "Is my card charged the moment I place an order?",
+    "type": "paraphrase",
+    "relevant": ["help_center/payment-methods", "help_center/pre-orders"]
+  },
+  {
+    "question": "Something I bought is being pulled for safety reasons. What happens now?",
+    "type": "paraphrase",
+    "relevant": ["help_center/product-recalls"]
+  },
+
+  {
+    "question": "I bought opened earbuds on December 10. Until when can I return them, and is there a fee?",
+    "type": "multi_article",
+    "relevant": ["policies/returns", "help_center/holiday-returns"]
+  },
+  {
+    "question": "Can I use a promo code together with my student discount?",
+    "type": "multi_article",
+    "relevant": ["help_center/promo-codes", "help_center/student-discount"]
+  },
+  {
+    "question": "Can I get express shipping on a laptop?",
+    "type": "multi_article",
+    "relevant": ["policies/shipping", "help_center/battery-shipping"]
+  },
+
+  {
+    "question": "What's the difference between an exchange and a return?",
+    "type": "comparison",
+    "relevant": ["help_center/exchanges", "policies/returns"]
+  },
+  {
+    "question": "Is a damaged item handled as a return or under the warranty?",
+    "type": "comparison",
+    "relevant": ["help_center/damaged-items", "policies/warranty"]
+  },
+
+  {
+    "question": "Do you price match other stores?",
+    "type": "unanswerable",
+    "relevant": []
+  },
+  {
+    "question": "Do you offer gift wrapping?",
+    "type": "unanswerable",
+    "relevant": []
+  },
+  {
+    "question": "Can I pick up my order at a physical store?",
+    "type": "unanswerable",
+    "relevant": []
+  }
+]
