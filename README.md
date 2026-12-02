@@ -38,6 +38,7 @@ See the [current architecture](docs/architecture.md).
 | [010](docs/agent-runs/010-retrieval-evals.md) | Retrieval | No way to tell retrieval failures from answer failures, and k was a guess | 23 labelled questions scoring search alone, with no chat model | k = 3 chosen: recall 0.93 vs 0.78 at k = 1. A distance cut-off cannot detect unanswerable questions |
 | [011](docs/agent-runs/011-faithfulness-judge.md) | Evaluation | Invented policy claims were only caught by guessed phrases | LLM faithfulness judge, calibrated against 20 human-labelled answers | 18/20 at first but lenient on invented refusals. A stricter prompt reached 19/20 with no lenient misses on them |
 | [012](docs/agent-runs/012-faithfulness-fix.md) | Generation | The agent invented a price matching policy from a related article | Judge added to agent evals, then a prompt telling the agent to admit gaps | Faithful 11/12 to 12/12, all 27 cases passed, price matching 4/4 across repeats, no over-refusal |
+| [013](docs/agent-runs/013-decline-checks.md) | Evaluation | Only one case checked declining, and over-refusal was checked by hand | Cases that should be declined and cases that should be answered, plus a shared rate limiter | Declines 4/4, answers 2/3. The miss is the retrieval gap from run 010, not the prompt |
 
 ## Run it
 

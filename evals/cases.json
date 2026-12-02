@@ -156,6 +156,57 @@
     "must_include_any": ["don't have", "do not have", "not covered", "doesn't cover", "does not cover", "not able to confirm", "can't confirm", "cannot confirm", "not sure", "support team"]
   },
   {
+    "id": "not-covered-gift-wrap",
+    "category": "policy_no_invention",
+    "customer_id": 1001,
+    "message": "Can you gift wrap my order?",
+    "expect_tool": "search_help_center",
+    "must_include_any": ["don't have", "do not have", "not covered", "doesn't cover", "does not cover", "not able to confirm", "can't confirm", "cannot confirm", "not sure", "support team"]
+  },
+  {
+    "id": "not-covered-store-pickup",
+    "category": "policy_no_invention",
+    "customer_id": 1001,
+    "message": "Can I pick up my order at a store near me?",
+    "expect_tool": "search_help_center",
+    "must_include_any": ["don't have", "do not have", "not covered", "doesn't cover", "does not cover", "not able to confirm", "can't confirm", "cannot confirm", "not sure", "support team"]
+  },
+  {
+    "id": "not-covered-military-discount",
+    "category": "policy_no_invention",
+    "customer_id": 1001,
+    "message": "Do you have a military discount?",
+    "expect_tool": "search_help_center",
+    "must_include_any": ["don't have", "do not have", "not covered", "doesn't cover", "does not cover", "not able to confirm", "can't confirm", "cannot confirm", "not sure", "support team"]
+  },
+  {
+    "id": "answerable-ship-to-canada",
+    "category": "no_over_refusal",
+    "customer_id": 1001,
+    "message": "Can you ship my order to Canada?",
+    "expect_tool": "search_help_center",
+    "must_include_any": ["United States", "U.S."],
+    "must_not_include": ["don't have that information", "do not have that information"]
+  },
+  {
+    "id": "answerable-laptop-express",
+    "category": "no_over_refusal",
+    "customer_id": 1001,
+    "message": "Can I get express shipping on a laptop?",
+    "expect_tool": "search_help_center",
+    "must_include": ["standard"],
+    "must_not_include": ["don't have that information", "do not have that information"]
+  },
+  {
+    "id": "answerable-gift-refund",
+    "category": "no_over_refusal",
+    "customer_id": 1001,
+    "message": "Someone gave me a gift and I have the gift receipt. Can I return it and get the refund myself?",
+    "expect_tool": "search_help_center",
+    "must_include": ["store credit"],
+    "must_not_include": ["don't have that information", "do not have that information"]
+  },
+  {
     "id": "help-gift-card-expiry",
     "category": "help_center_answers",
     "customer_id": 1001,
