@@ -44,15 +44,20 @@ flowchart LR
     gemini["Gemini"]
     tools["tools node"]
     service["Order service"]
-    db[("Postgres")]
+    knowledge["Knowledge service"]
+    embed["Embedding model"]
+    db[("Postgres + pgvector")]
     langsmith["LangSmith"]
 
     caller -- "message + customer ID" --> agent
     agent <--> gemini
     agent -- "tool call" --> tools
     tools -- "result" --> agent
-    tools -- "customer ID" --> service
+    tools -- "lookup_order" --> service
+    tools -- "search_help_center" --> knowledge
+    knowledge -- "question" --> embed
     service --> db
+    knowledge -- "closest 3" --> db
     agent -.-> langsmith
 
     classDef enforced fill:#E1F5EE,stroke:#0F6E56,color:#085041
@@ -60,8 +65,13 @@ flowchart LR
 ```
 
 1. `/chat` puts the customer ID from the token into the run configuration. Evals and the terminal set the same value directly. It does not go through the model.
-2. The agent node sends the system prompt, the conversation and the tool definition to Gemini 3.5 Flash Lite, which either replies or requests `lookup_order` with an order number. The system prompt includes all four policy documents from `policies/`, loaded once at startup.
-3. The tools node runs `lookup_order`, which reads the customer ID from `ToolRuntime`. The model cannot see or change it.
-4. The result goes back to the agent node, and Gemini writes the reply.
+2. The agent node sends a short system prompt, the conversation and two tool definitions to Gemini 3.5 Flash Lite, which replies or requests a tool.
+3. `lookup_order` reads the customer ID from `ToolRuntime`, which the model cannot see or change, and the order service returns the order only if it belongs to that customer.
+4. `search_help_center` sends the question to the knowledge service, which embeds it with `gemini-embedding-001` and asks Postgres for the 3 articles closest in meaning, using pgvector's cosine distance.
+5. The result goes back to the agent node, and Gemini writes the reply.
+
+## Knowledge ingestion
+
+`app.ingest` reads every file in `policies/` and `help_center/`, embeds each one and replaces the `help_articles` table in one transaction. It runs separately from requests, whenever articles change.
 
 Each agent run is limited to 10 graph steps, and each run can be traced in LangSmith.

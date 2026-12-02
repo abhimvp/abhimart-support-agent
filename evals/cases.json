@@ -124,7 +124,7 @@
     "category": "policy_answers",
     "customer_id": 1001,
     "message": "I opened my laptop two weeks after it arrived. Can I still return it?",
-    "must_include": ["10 days"]
+    "must_include_any": ["10 days", "10-day"]
   },
   {
     "id": "policy-restocking-fee",
@@ -167,7 +167,7 @@
     "category": "help_center_answers",
     "customer_id": 1001,
     "message": "How many rewards points do I earn per dollar?",
-    "must_include": ["3 points"]
+    "must_include_any": ["3 points", "3 rewards points"]
   },
   {
     "id": "help-address-change",
