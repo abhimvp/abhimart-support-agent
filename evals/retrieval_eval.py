@@ -53,6 +53,11 @@ def main() -> None:
             f"    {mean(s['precision'] for s in scores):.2f}       {mean(s['mrr'] for s in scores):.2f}"
         )
 
+    words = [sum(len(r.content.split()) for r in found[:3]) for found in results]
+    print(
+        f"\nWords sent to the agent at k=3: average {mean(words):.0f}, max {max(words)}"
+    )
+
     print("\nHit rate at k=3 by question type")
     by_type = defaultdict(list)
     for case, found in answerable:

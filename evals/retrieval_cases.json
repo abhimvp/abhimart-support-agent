@@ -120,5 +120,45 @@
     "question": "Can I pick up my order at a physical store?",
     "type": "unanswerable",
     "relevant": []
+  },
+  {
+    "question": "Which port do I plug the charger into on my Nimbus 14?",
+    "type": "long_doc",
+    "relevant": ["help_center/nimbus-14-troubleshooting"]
+  },
+  {
+    "question": "My laptop is completely dead and won't power on. What should I try?",
+    "type": "long_doc",
+    "relevant": ["help_center/nimbus-14-troubleshooting"]
+  },
+  {
+    "question": "The trackpad on my laptop suddenly stopped working",
+    "type": "long_doc",
+    "relevant": ["help_center/nimbus-14-troubleshooting"]
+  },
+  {
+    "question": "How do I wipe my laptop back to how it came out of the box?",
+    "type": "long_doc",
+    "relevant": ["help_center/nimbus-14-troubleshooting"]
+  },
+  {
+    "question": "What happens if you listed something at the wrong price and I ordered it?",
+    "type": "long_doc",
+    "relevant": ["policies/terms-of-service"]
+  },
+  {
+    "question": "Can I write a review for a blender I bought at another shop?",
+    "type": "long_doc",
+    "relevant": ["policies/terms-of-service"]
+  },
+  {
+    "question": "How do I opt out of arbitration?",
+    "type": "long_doc",
+    "relevant": ["policies/terms-of-service"]
+  },
+  {
+    "question": "Will you tell me before you change your terms?",
+    "type": "long_doc",
+    "relevant": ["policies/terms-of-service"]
   }
 ]
