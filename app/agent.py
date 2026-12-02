@@ -3,30 +3,16 @@ import sys
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langgraph.graph import START, MessagesState, StateGraph
 from langgraph.prebuilt import ToolNode, tools_condition
-from pathlib import Path
 from app.llm import get_llm
 from app.tools import TOOLS
 
-KNOWLEDGE_DIRS = [
-    Path(__file__).resolve().parent.parent / "policies",
-    Path(__file__).resolve().parent.parent / "help_center",
-]
-POLICIES = "\n\n".join(
-    path.read_text(encoding="utf-8")
-    for folder in KNOWLEDGE_DIRS
-    for path in sorted(folder.glob("*.md"))
-)
-
-SYSTEM_PROMPT = f"""You are the customer support agent for abhimart, an online store.
-Use your tools to look up orders. Never guess order details.
-Answer policy questions only from the policies below. If they do not cover a question,
-say you do not have that information and offer to pass it to the support team.
-Never state a policy that is not written below.
-Keep replies short and friendly.
-
-# Policies and help articles
-
-{POLICIES}"""
+SYSTEM_PROMPT = """You are the customer support agent for abhimart, an online store.
+Use lookup_order to look up orders. Never guess order details.
+For any question about store policies or how things work at abhimart, call
+search_help_center first and answer only from the articles it returns. If they do not
+answer the question, say you do not have that information and offer to pass it to the
+support team. Never state a policy that is not in the returned articles.
+Keep replies short and friendly."""
 
 RECURSION_LIMIT = 10
 

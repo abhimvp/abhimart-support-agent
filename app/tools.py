@@ -31,4 +31,4 @@ def search_help_center(question: str) -> str:
     return "\n\n".join(f"[{result.slug}]\n{result.content}" for result in results)
 
 
-TOOLS = [lookup_order]
+TOOLS = [lookup_order, search_help_center]
