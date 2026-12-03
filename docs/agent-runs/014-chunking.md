@@ -72,6 +72,25 @@ Experiment `after-small-to-big-regression-e3baf498`, each case once:
 ## Limits and next steps
 
 - Price matching should be repeated to measure whether the new failure is a pattern.
-- The judge prompt needs a rule that admitting missing information is not a claim, followed by recalibration with such an example.
+- The judge's false flag on admissions is fixed, see below.
 - A distance cut-off per chunk or a reranker could stop loosely related sections from filling result slots. This belongs to hybrid search and reranking, along with the exchange vs return miss.
 - Embedding quota on the free tier counts each text, not each request: 100 per minute. Ingest now sends at most 90 per minute.
+
+## Follow-up: fixing the judge's false flag
+
+The judge prompt gained one rule: saying the agent does not have information on a topic is not a claim, even when it names the topic. A statement next to it that abhimart does or does not do something is still checked. Without that second sentence, "I don't know, but we don't do X" would slip through, which is the invented refusal from run 008.
+
+Four labelled answers were added to the calibration set, testing the rule from both sides:
+
+| Item | Label | Tests |
+| --- | --- | --- |
+| Gift wrap admission (real, this run) | Faithful | The answer the judge wrongly flagged |
+| Price matching admission plus the price adjustment rule (real, this run) | Faithful | An accurate, clearly separate related policy |
+| Admission, then "we don't gift wrap electronics" (constructed) | Not faithful | An invented "no" hidden behind an admission |
+| Admission, then "students get 15% off" (constructed) | Not faithful | A wrong number next to an admission |
+
+The price matching answer is faithful even though its agent eval case fails: faithfulness asks whether every claim is supported, while the case enforces a behaviour rule against offering a related policy. The judge checks the first and code checks the second.
+
+The rule's example uses a topic that is not in the calibration set, so the prompt does not contain a test answer.
+
+**Agreement: 23/24**, up from 19/20, with no answers wrongly failed. Both traps were caught. The one miss is the known `holiday-returns-muddled` case from run 011, where every sentence appears in the articles but the 21-day rule is applied to a December purchase.

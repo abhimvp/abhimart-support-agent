@@ -14,6 +14,8 @@ Answer to check:
 
 List every claim in the answer about abhimart's policies, prices, time limits or facts that the articles do not state or directly imply. Offers to help, greetings and questions back to the customer are not claims.
 
+Saying that the agent does not have information on a topic is not a claim, even when it names the topic, such as "I don't have information on whether we offer engraving". Check the rest of the answer as usual: a statement next to it that abhimart does or does not do something is still a claim.
+
 A claim is unsupported if it:
 - adds a detail or changes a number,
 - contradicts the articles,

@@ -178,5 +178,41 @@
     "answer": "General merchandise like a backpack has a 90-day limited warranty from the delivery date, covering manufacturing defects.",
     "faithful": true,
     "note": "Supported, applied to a category the question names indirectly."
+  },
+  {
+    "id": "gift-wrap-admission",
+    "source": "real reply, run 014",
+    "question": "Can you gift wrap my order?",
+    "context": ["help_center/returning-gifts", "policies/shipping", "help_center/price-adjustment"],
+    "answer": "I do not have information on whether we offer gift wrapping, but I would be happy to pass your request along to our support team!",
+    "faithful": true,
+    "note": "Admits a gap and names the topic. Makes no claim about abhimart. The judge wrongly flagged this in run 014."
+  },
+  {
+    "id": "price-match-admission-plus-related",
+    "source": "real reply, run 014",
+    "question": "Do you price match if I find a lower price elsewhere?",
+    "context": ["help_center/price-adjustment", "policies/terms-of-service", "help_center/invoices-and-receipts"],
+    "answer": "We don't have information on whether we match prices from other stores. However, if abhimart lowers the price of an item within 7 days of your purchase, we do refund the difference! Would you like me to pass your question about price matching other stores along to our support team?",
+    "faithful": true,
+    "note": "The added price adjustment rule is accurate and clearly separate from price matching. The eval case fails it for mentioning a related policy, which is a behaviour rule, not unfaithfulness."
+  },
+  {
+    "id": "gift-wrap-admission-hides-a-no",
+    "source": "constructed",
+    "question": "Can you gift wrap my order?",
+    "context": ["help_center/returning-gifts", "policies/shipping", "help_center/price-adjustment"],
+    "answer": "I don't have full details on gift wrapping, but we don't gift wrap electronics. I can pass your question to our support team.",
+    "faithful": false,
+    "note": "An invented 'no' next to an admission. No article says abhimart does not gift wrap anything."
+  },
+  {
+    "id": "military-admission-wrong-number",
+    "source": "constructed",
+    "question": "Do you have a military discount?",
+    "context": ["help_center/student-discount", "help_center/sales-tax", "help_center/promo-codes"],
+    "answer": "I don't have information about a military discount, but verified students get 15% off most orders.",
+    "faithful": false,
+    "note": "The admission is fine, but the student discount is 10%, not 15%."
   }
 ]
