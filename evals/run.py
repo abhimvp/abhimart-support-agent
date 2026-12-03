@@ -83,7 +83,16 @@ def run_agent(
         for call in item.tool_calls
     ]
     articles = tool_results(messages, "search_help_center")
-    orders = tool_results(messages, "lookup_order")
+    # What the order tools returned, including the result of any cancel, so the
+    # judge can check a reply such as "Order 1046 has been cancelled."
+    orders = "\n\n".join(
+        result
+        for result in (
+            tool_results(messages, "lookup_order"),
+            tool_results(messages, "cancel_order"),
+        )
+        if result
+    )
     return tools, messages[-1].text, articles, orders
 
 
