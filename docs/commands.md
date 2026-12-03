@@ -38,6 +38,8 @@ Useful pages while the API is running:
 | 1001 Asha Rao | `asha@example.com` | `asha-dev-pass` |
 | 1002 Ben Carter | `ben@example.com` | `ben-dev-pass` |
 
+`POST /chat` returns a `conversation_id`. Send it back with the next message to continue the same conversation, or leave it out to start a new one.
+
 To create a value for `JWT_SECRET` in `.env`:
 
 | Command | Purpose |
@@ -60,6 +62,7 @@ The same tests run in GitHub Actions on every code change, using `.github/workfl
 | `uv run python -W ignore -m evals.langsmith_eval --name my-change` | Run all cases twice and save an experiment in LangSmith named after the change |
 | `uv run python -W ignore -m evals.langsmith_eval --categories policy_answers help_center_answers --repeats 1` | Quick check: only some categories, once each, to save Gemini requests |
 
+| `uv run python -W ignore -m evals.langsmith_eval --name no-memory --categories conversation_memory --no-memory` | Send each turn of a conversation case as a new conversation, to measure the agent without memory |
 | `uv run python -W ignore -m evals.retrieval_eval` | Score search alone over the stored chunks (hit rate, recall, precision, MRR at k = 1, 3, 5, and words sent). Embeds each question, no chat model. Wait a minute after ingest so both fit in the per-minute limit |
 
 Both eval runners reset the sample orders before each case by clearing the order event log and re-running the seed, so a cancel in one case never affects the next. Running evals therefore puts the sample orders back to their seeded state.

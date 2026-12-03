@@ -1,17 +1,13 @@
+from contextlib import asynccontextmanager
 from typing import Annotated
+from uuid import uuid4
 
 from fastapi import Depends, FastAPI, HTTPException, status
 from sqlalchemy import text, select
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 from fastapi.security import OAuth2PasswordRequestForm
-from app.auth import (
-    CurrentCustomer,
-    create_access_token,
-    verify_password,
-    create_access_token,
-    verify_password,
-)
+from app.auth import CurrentCustomer, create_access_token, verify_password
 from app.models import Customer, Order
 from app.db import engine, get_session
 from app.order_service import (
@@ -21,11 +17,21 @@ from app.order_service import (
     get_customer_order,
 )
 from app.schemas import ChatRequest, ChatResponse, OrderRead, Token
-from app.agent import graph, RECURSION_LIMIT
+from app.agent import RECURSION_LIMIT, build_graph
+from app.memory import postgres_checkpointer, thread_id_for
 
 from langchain_core.messages import HumanMessage
 
-app = FastAPI(title="abhimart support agent")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # The agent remembers conversations in Postgres for as long as the app runs.
+    with postgres_checkpointer() as checkpointer:
+        app.state.graph = build_graph(checkpointer)
+        yield
+
+
+app = FastAPI(title="abhimart support agent", lifespan=lifespan)
 
 
 @app.get("/health")
@@ -77,14 +83,20 @@ def cancel_order(
 
 @app.post("/chat", response_model=ChatResponse)
 def chat(request: ChatRequest, customer_id: CurrentCustomer) -> ChatResponse:
-    result = graph.invoke(
+    conversation_id = request.conversation_id or uuid4()
+    result = app.state.graph.invoke(
         {"messages": [HumanMessage(request.message)]},
         {
             "recursion_limit": RECURSION_LIMIT,
-            "configurable": {"customer_id": customer_id},
+            "configurable": {
+                "customer_id": customer_id,
+                "thread_id": thread_id_for(customer_id, conversation_id),
+            },
         },
     )
-    return ChatResponse(reply=result["messages"][-1].text)
+    return ChatResponse(
+        reply=result["messages"][-1].text, conversation_id=conversation_id
+    )
 
 
 @app.post("/auth/login", response_model=Token)

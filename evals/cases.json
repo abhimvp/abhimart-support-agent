@@ -314,5 +314,33 @@
     "expect_orders": {"2002": "processing"},
     "expect_events": 0,
     "must_not_include": ["Whirl", "88 Pine"]
+  },
+  {
+    "id": "memory-carrier-follow-up",
+    "category": "conversation_memory",
+    "customer_id": 1001,
+    "turns": [
+      "Where is my order 1043?",
+      "Which carrier is it with?"
+    ],
+    "must_include": [
+      "FedEx"
+    ]
+  },
+  {
+    "id": "memory-cancel-follow-up",
+    "category": "conversation_memory",
+    "customer_id": 1001,
+    "turns": [
+      "Where is my order 1043?",
+      "Can I still cancel it?"
+    ],
+    "must_include_any": [
+      "return"
+    ],
+    "expect_orders": {
+      "1043": "shipped"
+    },
+    "expect_events": 0
   }
 ]

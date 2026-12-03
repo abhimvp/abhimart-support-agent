@@ -8,6 +8,7 @@ from evals.run import (
     CASES,
     PAUSE_SECONDS,
     REPEATS,
+    case_turns,
     find_problems,
     order_state,
     reset_orders,
@@ -31,7 +32,11 @@ def sync_dataset() -> None:
         existing = {}
 
     for case in CASES:
-        inputs = {"message": case["message"], "customer_id": case.get("customer_id")}
+        # Single-message cases keep "message", so their examples stay unchanged.
+        if "turns" in case:
+            inputs = {"turns": case["turns"], "customer_id": case.get("customer_id")}
+        else:
+            inputs = {"message": case["message"], "customer_id": case.get("customer_id")}
         metadata = {"category": case["category"]}
         example = existing.get(case["id"])
         if example is None:
@@ -44,16 +49,20 @@ def sync_dataset() -> None:
             )
 
 
+USE_MEMORY = True
+
+
 def target(inputs: dict) -> dict:
     reset_orders()
+    turns = case_turns(inputs)
     start = time.perf_counter()
     tools, reply, context, order_records = run_agent(
-        inputs["message"], inputs.get("customer_id")
+        turns, inputs.get("customer_id"), memory=USE_MEMORY
     )
     seconds = time.perf_counter() - start
     state = order_state()
     verdict = (
-        judge_faithfulness(inputs["message"], context, reply, order_records)
+        judge_faithfulness("\n".join(turns), context, reply, order_records)
         if context or order_records
         else None
     )
@@ -135,7 +144,13 @@ if __name__ == "__main__":
         "--categories", nargs="*", help="Only run cases in these categories"
     )
     parser.add_argument("--repeats", type=int, default=REPEATS, help="Runs per case")
+    parser.add_argument(
+        "--no-memory",
+        action="store_true",
+        help="Send each turn as a new conversation, as before conversation memory",
+    )
     args = parser.parse_args()
+    USE_MEMORY = not args.no_memory
 
     sync_dataset()
     examples = [
@@ -154,6 +169,7 @@ if __name__ == "__main__":
             "model": settings.gemini_model,
             "categories": args.categories or "all",
             "repeats": args.repeats,
+            "memory": USE_MEMORY,
         },
     )
     print_summary(results)

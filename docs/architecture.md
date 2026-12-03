@@ -18,6 +18,7 @@ flowchart LR
     service["Order service"]
     db[("Postgres")]
     events[("order_events log")]
+    memory[("Conversation memory")]
 
     client -- "email and password" --> login
     login -- "JWT" --> client
@@ -26,6 +27,7 @@ flowchart LR
     check --> orders
     check --> cancel
     chat --> agent
+    agent --> memory
     orders --> service
     cancel --> service
     agent --> service
@@ -39,8 +41,9 @@ flowchart LR
 1. The client logs in with an email and password. The server checks the password hash and returns a signed JWT holding the customer ID, valid for 30 minutes.
 2. Every request to `/chat` or to an `/orders` route sends the token. A missing, invalid or expired token gets a 401 before any route code runs.
 3. Every route passes the customer ID from the token to the order service, which finds an order only if it belongs to that customer.
-4. `POST /orders/{id}/cancel` cancels an order only while it is processing. The service locks the order row, so concurrent requests cannot both cancel it or race a shipment. A repeated cancel succeeds without changing anything. A shipped order gets 409, and someone else's order gets 404.
-5. Each real cancel adds a row to the append-only `order_events` log (order, customer, action, actor `api` or `agent`, time) in the same transaction as the status change, so neither is saved without the other.
+4. `/chat` remembers the conversation. Each turn is saved in Postgres by LangGraph under a key built from the customer ID in the token and a conversation ID the client sends back, so a customer can only continue their own conversations.
+5. `POST /orders/{id}/cancel` cancels an order only while it is processing. The service locks the order row, so concurrent requests cannot both cancel it or race a shipment. A repeated cancel succeeds without changing anything. A shipped order gets 409, and someone else's order gets 404.
+6. Each real cancel adds a row to the append-only `order_events` log (order, customer, action, actor `api` or `agent`, time) in the same transaction as the status change, so neither is saved without the other.
 
 ## Inside the agent loop
 

@@ -72,3 +72,10 @@ def test_customer_cannot_cancel_another_customers_order(client, asha, db):
     assert client.post("/orders/2002/cancel", headers=asha).status_code == 404
     assert db.get(Order, 2002).status == "processing"
     assert cancel_events(db, 2002) == []
+
+
+def test_chat_rejects_a_conversation_id_that_is_not_a_uuid(client, asha):
+    response = client.post(
+        "/chat", headers=asha, json={"message": "hi", "conversation_id": "1001"}
+    )
+    assert response.status_code == 422

@@ -1,7 +1,9 @@
 import sys
 
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
+from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import START, MessagesState, StateGraph
+from langgraph.graph.state import CompiledStateGraph
 from langgraph.prebuilt import ToolNode, tools_condition
 from app.llm import get_llm
 from app.tools import TOOLS
@@ -32,15 +34,24 @@ def call_model(state: MessagesState) -> dict:
     }
 
 
-graph = (
+builder = (
     StateGraph(MessagesState)
     .add_node("agent", call_model)
     .add_node("tools", ToolNode(TOOLS))
     .add_edge(START, "agent")
     .add_conditional_edges("agent", tools_condition)
     .add_edge("tools", "agent")
-    .compile()
 )
+
+
+def build_graph(checkpointer: BaseCheckpointSaver | None = None) -> CompiledStateGraph:
+    """The agent graph. With a checkpointer it remembers each conversation's
+    messages, keyed by the thread_id in the run's config."""
+    return builder.compile(checkpointer=checkpointer)
+
+
+# Stateless: every call starts a new conversation. Used by the command line.
+graph = build_graph()
 
 
 if __name__ == "__main__":

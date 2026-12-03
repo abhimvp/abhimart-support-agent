@@ -1,6 +1,7 @@
 # Models describe the database, and schemas describe the API.
 from datetime import datetime
 from decimal import Decimal
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -38,6 +39,8 @@ class OrderRead(BaseModel):
 
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=2000)
+    # Leave out to start a new conversation; send the one from the last reply to continue it.
+    conversation_id: UUID | None = None
 
 
 # The length limit stops someone sending a huge message that you’d pay tokens for.
@@ -45,6 +48,7 @@ class ChatRequest(BaseModel):
 
 class ChatResponse(BaseModel):
     reply: str
+    conversation_id: UUID
 
 
 class Token(BaseModel):

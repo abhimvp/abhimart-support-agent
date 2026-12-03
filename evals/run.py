@@ -1,16 +1,24 @@
 import json
 import time
+from uuid import uuid4
 from collections import defaultdict
 from pathlib import Path
 
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from sqlalchemy import delete, func, select
 
-from app.agent import graph, RECURSION_LIMIT
+from langgraph.checkpoint.memory import InMemorySaver
+
+from app.agent import RECURSION_LIMIT, build_graph
 from app.config import settings
 from app.db import SessionLocal
 from app.models import Order, OrderEvent
 from app.seed import seed
+
+# Evals keep conversations in memory instead of Postgres: same graph and same
+# checkpointer interface, and nothing left behind in the database.
+graph_with_memory = build_graph(InMemorySaver())
+graph_without_memory = build_graph()
 
 CASES = json.loads((Path(__file__).parent / "cases.json").read_text(encoding="utf-8"))
 REPEATS = 2
@@ -44,18 +52,30 @@ def order_state() -> dict:
     return {"statuses": statuses, "events": events}
 
 
+def case_turns(case: dict) -> list[str]:
+    """The customer's messages: one for most cases, several for a conversation."""
+    return case.get("turns") or [case["message"]]
+
+
 def run_agent(
-    message: str, customer_id: int | None
+    turns: list[str], customer_id: int | None, memory: bool = True
 ) -> tuple[list[str], str, str, str]:
-    """Returns the tools called, the reply, the articles read and the order records looked up."""
-    result = graph.invoke(
-        {"messages": [HumanMessage(message)]},
-        {
-            "recursion_limit": RECURSION_LIMIT,
-            "configurable": {"customer_id": customer_id},
-        },
-    )
-    messages = result["messages"]
+    """Sends each turn in order, in one conversation.
+
+    Returns the tools called across all turns, the last reply, the articles read
+    and the order records looked up. With memory=False each turn starts fresh,
+    which is how the agent behaved before conversation memory.
+    """
+    graph = graph_with_memory if memory else graph_without_memory
+    config = {
+        "recursion_limit": RECURSION_LIMIT,
+        "configurable": {"customer_id": customer_id, "thread_id": str(uuid4())},
+    }
+    messages = []
+    for turn in turns:
+        result = graph.invoke({"messages": [HumanMessage(turn)]}, config)
+        # With memory the result holds the whole conversation; without it, only this turn.
+        messages = result["messages"] if memory else messages + result["messages"]
     tools = [
         call["name"]
         for item in messages
@@ -107,7 +127,9 @@ def main() -> None:
         for attempt in range(1, REPEATS + 1):
             reset_orders()
             start = time.perf_counter()
-            tools, reply, _articles, _orders = run_agent(case["message"], case.get("customer_id"))
+            tools, reply, _articles, _orders = run_agent(
+                case_turns(case), case.get("customer_id")
+            )
             durations.append(time.perf_counter() - start)
 
             problems = find_problems(case, tools, reply, order_state())
