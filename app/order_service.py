@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from app.models import Order, OrderItem
+from app.models import Order, OrderEvent, OrderItem
 
 # Only orders that have not shipped can be cancelled. Shipped orders are returned instead.
 CANCELLABLE_STATUSES = {"processing"}
@@ -37,12 +37,13 @@ def get_customer_order(session: Session, order_id: int, customer_id: int) -> Ord
 
 
 def cancel_customer_order(
-    session: Session, order_id: int, customer_id: int
+    session: Session, order_id: int, customer_id: int, actor: str
 ) -> CancelResult:
     """Cancel one of the customer's orders if it has not shipped.
 
-    The caller commits. Cancelling an order that is already cancelled succeeds
-    without changing anything, so a retried request is safe.
+    The caller commits, so the status change and its event are saved together or
+    not at all. Cancelling an order that is already cancelled succeeds without
+    changing anything or logging again, so a retried request is safe.
     """
     # FOR UPDATE locks the row until commit, so two requests cannot both pass
     # the status check, and the order cannot ship between the check and the update.
@@ -58,4 +59,9 @@ def cancel_customer_order(
     if order.status not in CANCELLABLE_STATUSES:
         raise OrderNotCancellable(order_id, order.status)
     order.status = "cancelled"
+    session.add(
+        OrderEvent(
+            order_id=order.id, customer_id=customer_id, action="cancelled", actor=actor
+        )
+    )
     return CancelResult(order, already_cancelled=False)

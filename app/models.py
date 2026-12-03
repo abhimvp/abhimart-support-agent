@@ -77,6 +77,24 @@ class OrderItem(Base):
     product: Mapped["Product"] = relationship()
 
 
+class OrderEvent(Base):
+    """An append-only record of every change made to an order, and who made it."""
+
+    __tablename__ = "order_events"
+    __table_args__ = (
+        CheckConstraint("actor IN ('api', 'agent')", name="ck_order_events_actor"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    order_id: Mapped[int] = mapped_column(ForeignKey("orders.id"), index=True)
+    customer_id: Mapped[int] = mapped_column(ForeignKey("customers.id"))
+    action: Mapped[str] = mapped_column(String(50))
+    actor: Mapped[str] = mapped_column(String(20))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
 EMBEDDING_DIMENSIONS = 768
 
 
