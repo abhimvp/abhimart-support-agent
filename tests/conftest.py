@@ -2,10 +2,17 @@ import os
 
 os.environ["LANGSMITH_TRACING"] = "false"
 
+from contextlib import nullcontext
+
 import pytest
 from fastapi.testclient import TestClient
+from langchain_core.messages import AIMessage, ToolMessage
+from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.graph import START, MessagesState, StateGraph
+from langgraph.prebuilt import ToolNode, tools_condition
 from sqlalchemy.orm import Session
 
+from app import tools as agent_tools
 from app.db import engine, get_session
 from app.main import app
 
@@ -49,3 +56,31 @@ def db():
     session.close()
     transaction.rollback()
     connection.close()
+
+
+def stand_in_agent(state):
+    """Replaces the model: a message that is an order number asks to cancel that
+    order, any other message is echoed, and a tool result is repeated as the reply."""
+    last = state["messages"][-1]
+    if isinstance(last, ToolMessage):
+        return {"messages": [AIMessage(last.content)]}
+    if not last.content.isdigit():
+        return {"messages": [AIMessage(f"echo: {last.content}")]}
+    call = {"name": "cancel_order", "args": {"order_id": int(last.content)}, "id": f"call-{last.content}"}
+    return {"messages": [AIMessage("", tool_calls=[call])]}
+
+
+@pytest.fixture
+def stand_in_graph(db, monkeypatch):
+    """The real cancel tool and confirmation flow with no model calls, writing to the
+    rolled-back `db` session."""
+    monkeypatch.setattr(agent_tools, "SessionLocal", lambda: nullcontext(db))
+    return (
+        StateGraph(MessagesState)
+        .add_node("agent", stand_in_agent)
+        .add_node("tools", ToolNode([agent_tools.cancel_order]))
+        .add_edge(START, "agent")
+        .add_conditional_edges("agent", tools_condition)
+        .add_edge("tools", "agent")
+        .compile(checkpointer=InMemorySaver())
+    )

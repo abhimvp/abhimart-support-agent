@@ -79,3 +79,15 @@ def test_chat_rejects_a_conversation_id_that_is_not_a_uuid(client, asha):
         "/chat", headers=asha, json={"message": "hi", "conversation_id": "1001"}
     )
     assert response.status_code == 422
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {},
+        {"message": "hi", "confirm": True, "conversation_id": "1c7a3b0e-1111-4c4c-9d9d-000000000001"},
+        {"confirm": True},
+    ],
+)
+def test_chat_needs_a_message_or_an_answer_with_its_conversation(client, asha, body):
+    assert client.post("/chat", headers=asha, json=body).status_code == 422

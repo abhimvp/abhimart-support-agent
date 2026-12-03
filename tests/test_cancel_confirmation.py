@@ -1,55 +1,29 @@
 """The cancel pauses for the customer's confirmation, enforced by the graph, not the model.
 
-A stand-in agent asks for the cancel, so no model is called. The tool's database
-session is the rolled-back `db` session, so no data changes.
+Uses the stand-in agent from conftest.py, so no model is called and no data changes.
 """
 
-from contextlib import nullcontext
 from uuid import uuid4
 
 import pytest
-from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
-from langgraph.checkpoint.memory import InMemorySaver
-from langgraph.graph import START, MessagesState, StateGraph
-from langgraph.prebuilt import ToolNode, tools_condition
+from langchain_core.messages import HumanMessage
 from langgraph.types import Command
 from sqlalchemy import select
 
-import app.tools
 from app.models import Order, OrderEvent
-from app.tools import cancel_order
 
 ASHA = 1001
 
 
-def stand_in_agent(state: MessagesState) -> dict:
-    """Asks to cancel the order named in the message, then repeats what the tool said."""
-    last = state["messages"][-1]
-    if isinstance(last, ToolMessage):
-        return {"messages": [AIMessage(last.content)]}
-    call = {"name": "cancel_order", "args": {"order_id": int(last.content)}, "id": "call-1"}
-    return {"messages": [AIMessage("", tool_calls=[call])]}
-
-
 @pytest.fixture
-def chat(db, monkeypatch):
-    monkeypatch.setattr(app.tools, "SessionLocal", lambda: nullcontext(db))
-    graph = (
-        StateGraph(MessagesState)
-        .add_node("agent", stand_in_agent)
-        .add_node("tools", ToolNode([cancel_order]))
-        .add_edge(START, "agent")
-        .add_conditional_edges("agent", tools_condition)
-        .add_edge("tools", "agent")
-        .compile(checkpointer=InMemorySaver())
-    )
+def chat(stand_in_graph):
     config = {"configurable": {"customer_id": ASHA, "thread_id": str(uuid4())}}
 
     def send(order_id: int):
-        return graph.invoke({"messages": [HumanMessage(str(order_id))]}, config)
+        return stand_in_graph.invoke({"messages": [HumanMessage(str(order_id))]}, config)
 
     def answer(value):
-        return graph.invoke(Command(resume=value), config)
+        return stand_in_graph.invoke(Command(resume=value), config)
 
     return send, answer
 

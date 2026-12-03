@@ -17,10 +17,10 @@ from app.order_service import (
     get_customer_order,
 )
 from app.schemas import ChatRequest, ChatResponse, OrderRead, Token
-from app.agent import RECURSION_LIMIT, build_graph
-from app.memory import postgres_checkpointer, thread_id_for
+from app.agent import build_graph
+from app.chat import NothingToConfirm, run_turn
+from app.memory import postgres_checkpointer
 
-from langchain_core.messages import HumanMessage
 
 
 @asynccontextmanager
@@ -83,20 +83,17 @@ def cancel_order(
 
 @app.post("/chat", response_model=ChatResponse)
 def chat(request: ChatRequest, customer_id: CurrentCustomer) -> ChatResponse:
-    conversation_id = request.conversation_id or uuid4()
-    result = app.state.graph.invoke(
-        {"messages": [HumanMessage(request.message)]},
-        {
-            "recursion_limit": RECURSION_LIMIT,
-            "configurable": {
-                "customer_id": customer_id,
-                "thread_id": thread_id_for(customer_id, conversation_id),
-            },
-        },
-    )
-    return ChatResponse(
-        reply=result["messages"][-1].text, conversation_id=conversation_id
-    )
+    """Send a message, or answer a waiting action with confirm true or false."""
+    try:
+        return run_turn(
+            app.state.graph,
+            customer_id,
+            request.conversation_id or uuid4(),
+            message=request.message,
+            confirm=request.confirm,
+        )
+    except NothingToConfirm:
+        raise HTTPException(status_code=409, detail="nothing is waiting for confirmation")
 
 
 @app.post("/auth/login", response_model=Token)

@@ -1,9 +1,10 @@
 # Models describe the database, and schemas describe the API.
 from datetime import datetime
 from decimal import Decimal
+from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class ProductRead(BaseModel):
@@ -38,17 +39,33 @@ class OrderRead(BaseModel):
 
 
 class ChatRequest(BaseModel):
-    message: str = Field(min_length=1, max_length=2000)
+    # The length limit stops someone sending a huge message that you'd pay tokens for.
+    message: str | None = Field(default=None, min_length=1, max_length=2000)
+    # The customer's answer to a waiting action: true from Confirm, false from Keep.
+    confirm: bool | None = None
     # Leave out to start a new conversation; send the one from the last reply to continue it.
     conversation_id: UUID | None = None
 
+    @model_validator(mode="after")
+    def message_or_answer(self) -> "ChatRequest":
+        if (self.message is None) == (self.confirm is None):
+            raise ValueError("send either a message or a confirm answer, not both")
+        if self.confirm is not None and self.conversation_id is None:
+            raise ValueError("confirm needs the conversation_id of the waiting action")
+        return self
 
-# The length limit stops someone sending a huge message that you’d pay tokens for.
+
+class PendingAction(BaseModel):
+    """An action waiting for the customer to choose Confirm or Keep."""
+
+    action: Literal["cancel_order"]
+    order: OrderRead
 
 
 class ChatResponse(BaseModel):
     reply: str
     conversation_id: UUID
+    pending_action: PendingAction | None = None
 
 
 class Token(BaseModel):
