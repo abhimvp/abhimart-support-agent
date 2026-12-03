@@ -1,9 +1,11 @@
 from langchain_core.tools import tool
 from langgraph.prebuilt import ToolRuntime
+from langgraph.types import interrupt
 from sqlalchemy.orm import Session
 
 from app.db import SessionLocal
 from app.order_service import (
+    CANCELLABLE_STATUSES,
     OrderNotCancellable,
     OrderNotFound,
     cancel_customer_order,
@@ -47,10 +49,30 @@ def cancel_for_agent(session: Session, order_id: int, customer_id: int) -> str:
 @tool
 def cancel_order(order_id: int, runtime: ToolRuntime) -> str:
     """Cancel one of the logged-in customer's orders. Only orders that are still
-    processing can be cancelled."""
+    processing can be cancelled. Call it as soon as the customer asks to cancel:
+    the customer is then shown the order and confirms or keeps it themselves."""
     customer_id = runtime.config.get("configurable", {}).get("customer_id")
     if customer_id is None:
         return "The customer is not logged in, so orders cannot be cancelled."
+
+    with SessionLocal() as session:
+        try:
+            order = get_customer_order(session, order_id, customer_id)
+        except OrderNotFound:
+            return "This customer has no order with that number. Nothing was changed."
+        if order.status not in CANCELLABLE_STATUSES:
+            # Shipped, delivered or already cancelled: nothing to confirm.
+            return cancel_for_agent(session, order_id, customer_id)
+        details = OrderRead.model_validate(order).model_dump(mode="json")
+
+    # The graph stops here and saves its state. It continues only when the
+    # conversation is resumed with the customer's answer from a Confirm or Keep
+    # button. On resume this function runs again from the top, so the order is
+    # looked up again and a change in the meantime (it shipped) is caught.
+    confirmed = interrupt({"action": "cancel_order", "order": details})
+    if confirmed is not True:
+        return f"The customer chose to keep order {order_id}. Nothing was changed."
+
     with SessionLocal() as session:
         message = cancel_for_agent(session, order_id, customer_id)
         session.commit()
