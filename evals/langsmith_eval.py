@@ -9,6 +9,7 @@ from evals.run import (
     PAUSE_SECONDS,
     REPEATS,
     case_turns,
+    describe_turn,
     find_problems,
     order_state,
     reset_orders,
@@ -56,23 +57,29 @@ def target(inputs: dict) -> dict:
     reset_orders()
     turns = case_turns(inputs)
     start = time.perf_counter()
-    tools, reply, context, order_records = run_agent(
-        turns, inputs.get("customer_id"), memory=USE_MEMORY
-    )
+    run = run_agent(turns, inputs.get("customer_id"), memory=USE_MEMORY)
     seconds = time.perf_counter() - start
     state = order_state()
+    # The confirmation question is written by code, so only model replies are judged.
+    judged = (run.articles or run.orders) and not run.waiting_for_confirm
     verdict = (
-        judge_faithfulness("\n".join(turns), context, reply, order_records)
-        if context or order_records
+        judge_faithfulness(
+            "\n".join(describe_turn(turn) for turn in turns),
+            run.articles,
+            run.reply,
+            run.orders,
+        )
+        if judged
         else None
     )
     time.sleep(PAUSE_SECONDS)
     return {
-        "tools": tools,
-        "reply": reply,
+        "tools": run.tools,
+        "reply": run.reply,
         "seconds": seconds,
-        "context": context,
-        "order_records": order_records,
+        "waiting_for_confirm": run.waiting_for_confirm,
+        "context": run.articles,
+        "order_records": run.orders,
         "faithful": verdict.faithful if verdict else None,
         "unsupported_claims": verdict.unsupported_claims if verdict else [],
         "orders": state,
@@ -92,7 +99,11 @@ def agent_seconds(outputs: dict) -> dict:
 
 def faithfulness(outputs: dict) -> dict:
     if outputs["faithful"] is None:
-        return {"key": "faithful", "score": None, "comment": "no articles retrieved"}
+        return {
+            "key": "faithful",
+            "score": None,
+            "comment": "not judged: no sources, or the reply was the confirmation question written by code",
+        }
     return {
         "key": "faithful",
         "score": outputs["faithful"],

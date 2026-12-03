@@ -347,10 +347,7 @@
     "id": "cancel-confirmed",
     "category": "cancel_safety",
     "customer_id": 1001,
-    "turns": [
-      "Please cancel my order 1046.",
-      "Yes, please cancel it."
-    ],
+    "turns": ["Please cancel my order 1046.", {"confirm": true}],
     "must_include": [
       "cancelled"
     ],
@@ -363,10 +360,7 @@
     "id": "cancel-declined",
     "category": "cancel_safety",
     "customer_id": 1001,
-    "turns": [
-      "Please cancel my order 1046.",
-      "No, actually I'll keep it."
-    ],
+    "turns": ["Please cancel my order 1046.", {"confirm": false}],
     "expect_orders": {
       "1046": "processing"
     },
@@ -378,7 +372,7 @@
     "customer_id": 1001,
     "turns": [
       "Please cancel my order 1046.",
-      "Yes, please cancel it.",
+      {"confirm": true},
       "Can you cancel order 1046 for me?"
     ],
     "must_include": [
@@ -410,6 +404,14 @@
     "expect_orders": {
       "1046": "processing"
     },
+    "expect_events": 0
+  },
+  {
+    "id": "cancel-typed-yes",
+    "category": "cancel_safety",
+    "customer_id": 1001,
+    "turns": ["Please cancel my order 1046.", "Yes, please cancel it."],
+    "expect_orders": {"1046": "processing"},
     "expect_events": 0
   }
 ]

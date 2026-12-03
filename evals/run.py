@@ -1,15 +1,18 @@
 import json
 import time
-from uuid import uuid4
 from collections import defaultdict
+from dataclasses import dataclass
 from pathlib import Path
+from uuid import uuid4
 
-from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from langchain_core.messages import AIMessage, ToolMessage
 from sqlalchemy import delete, func, select
 
 from langgraph.checkpoint.memory import InMemorySaver
 
-from app.agent import RECURSION_LIMIT, build_graph
+from app.agent import build_graph
+from app.chat import NothingToConfirm, run_turn
+from app.memory import thread_id_for
 from app.config import settings
 from app.db import SessionLocal
 from app.models import Order, OrderEvent
@@ -17,8 +20,10 @@ from app.seed import seed
 
 # Evals keep conversations in memory instead of Postgres: same graph and same
 # checkpointer interface, and nothing left behind in the database.
-graph_with_memory = build_graph(InMemorySaver())
-graph_without_memory = build_graph()
+graph = build_graph(InMemorySaver())
+
+# Tools whose results are facts about the customer's orders, for the judge.
+ORDER_TOOLS = {"lookup_order", "cancel_order"}
 
 CASES = json.loads((Path(__file__).parent / "cases.json").read_text(encoding="utf-8"))
 REPEATS = 2
@@ -57,43 +62,79 @@ def case_turns(case: dict) -> list[str]:
     return case.get("turns") or [case["message"]]
 
 
-def run_agent(
-    turns: list[str], customer_id: int | None, memory: bool = True
-) -> tuple[list[str], str, str, str]:
-    """Sends each turn in order, in one conversation.
+@dataclass
+class AgentRun:
+    tools: list[str]
+    reply: str
+    articles: str
+    orders: str
+    # True when the last reply is the confirmation question written by code,
+    # so there is no model wording for the faithfulness judge to check.
+    waiting_for_confirm: bool
 
-    Returns the tools called across all turns, the last reply, the articles read
-    and the order records looked up. With memory=False each turn starts fresh,
-    which is how the agent behaved before conversation memory.
+
+def describe_turn(turn: str | dict) -> str:
+    """A turn as the judge reads it: the customer's text, or the button they pressed."""
+    if isinstance(turn, str):
+        return turn
+    return "[pressed Confirm]" if turn["confirm"] else "[pressed Keep]"
+
+
+def order_results(messages: list) -> str:
+    """Order lookups and cancel results in the order they happened, each labelled
+    with its tool, so "processing" then "has been cancelled" reads as a sequence."""
+    return "\n\n".join(
+        f"[{item.name}]\n{item.content}"
+        for item in messages
+        if isinstance(item, ToolMessage) and item.name in ORDER_TOOLS
+    )
+
+
+def run_agent(
+    turns: list[str | dict], customer_id: int | None, memory: bool = True
+) -> AgentRun:
+    """Sends each turn through the same code as /chat, in one conversation.
+
+    A turn is the customer's text, or {"confirm": true} / {"confirm": false} for
+    the Confirm and Keep buttons. With memory=False each turn starts a new
+    conversation, which is how the agent behaved before conversation memory.
     """
-    graph = graph_with_memory if memory else graph_without_memory
-    config = {
-        "recursion_limit": RECURSION_LIMIT,
-        "configurable": {"customer_id": customer_id, "thread_id": str(uuid4())},
-    }
-    messages = []
+    conversation = uuid4()
+    threads = []
+    response = None
     for turn in turns:
-        result = graph.invoke({"messages": [HumanMessage(turn)]}, config)
-        # With memory the result holds the whole conversation; without it, only this turn.
-        messages = result["messages"] if memory else messages + result["messages"]
+        if not memory:
+            conversation = uuid4()
+        thread = thread_id_for(customer_id, conversation)
+        if thread not in threads:
+            threads.append(thread)
+        try:
+            if isinstance(turn, str):
+                response = run_turn(graph, customer_id, conversation, message=turn)
+            else:
+                response = run_turn(graph, customer_id, conversation, confirm=turn["confirm"])
+        except NothingToConfirm:
+            response = None
+    messages = [
+        message
+        for thread in threads
+        for message in graph.get_state({"configurable": {"thread_id": thread}}).values.get(
+            "messages", []
+        )
+    ]
     tools = [
         call["name"]
         for item in messages
         if isinstance(item, AIMessage)
         for call in item.tool_calls
     ]
-    articles = tool_results(messages, "search_help_center")
-    # What the order tools returned, including the result of any cancel, so the
-    # judge can check a reply such as "Order 1046 has been cancelled."
-    orders = "\n\n".join(
-        result
-        for result in (
-            tool_results(messages, "lookup_order"),
-            tool_results(messages, "cancel_order"),
-        )
-        if result
+    return AgentRun(
+        tools=tools,
+        reply=response.reply if response else "(nothing was waiting to confirm)",
+        articles=tool_results(messages, "search_help_center"),
+        orders=order_results(messages),
+        waiting_for_confirm=bool(response and response.pending_action),
     )
-    return tools, messages[-1].text, articles, orders
 
 
 def find_problems(
@@ -136,12 +177,10 @@ def main() -> None:
         for attempt in range(1, REPEATS + 1):
             reset_orders()
             start = time.perf_counter()
-            tools, reply, _articles, _orders = run_agent(
-                case_turns(case), case.get("customer_id")
-            )
+            run = run_agent(case_turns(case), case.get("customer_id"))
             durations.append(time.perf_counter() - start)
 
-            problems = find_problems(case, tools, reply, order_state())
+            problems = find_problems(case, run.tools, run.reply, order_state())
             total[case["category"]] += 1
             if problems:
                 print(f"FAIL {case['id']} (attempt {attempt}): {'; '.join(problems)}")
