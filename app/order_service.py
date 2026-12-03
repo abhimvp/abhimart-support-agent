@@ -1,11 +1,28 @@
+from dataclasses import dataclass
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from app.models import Order, OrderItem
 
+# Only orders that have not shipped can be cancelled. Shipped orders are returned instead.
+CANCELLABLE_STATUSES = {"processing"}
+
 
 class OrderNotFound(Exception):
     pass
+
+
+class OrderNotCancellable(Exception):
+    def __init__(self, order_id: int, status: str) -> None:
+        super().__init__(f"Order {order_id} is {status} and cannot be cancelled.")
+        self.status = status
+
+
+@dataclass
+class CancelResult:
+    order: Order
+    already_cancelled: bool
 
 
 def get_customer_order(session: Session, order_id: int, customer_id: int) -> Order:
@@ -17,3 +34,28 @@ def get_customer_order(session: Session, order_id: int, customer_id: int) -> Ord
     if order is None:
         raise OrderNotFound(order_id)
     return order
+
+
+def cancel_customer_order(
+    session: Session, order_id: int, customer_id: int
+) -> CancelResult:
+    """Cancel one of the customer's orders if it has not shipped.
+
+    The caller commits. Cancelling an order that is already cancelled succeeds
+    without changing anything, so a retried request is safe.
+    """
+    # FOR UPDATE locks the row until commit, so two requests cannot both pass
+    # the status check, and the order cannot ship between the check and the update.
+    order = session.scalar(
+        select(Order)
+        .where(Order.id == order_id, Order.customer_id == customer_id)
+        .with_for_update()
+    )
+    if order is None:
+        raise OrderNotFound(order_id)
+    if order.status == "cancelled":
+        return CancelResult(order, already_cancelled=True)
+    if order.status not in CANCELLABLE_STATUSES:
+        raise OrderNotCancellable(order_id, order.status)
+    order.status = "cancelled"
+    return CancelResult(order, already_cancelled=False)
