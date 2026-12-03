@@ -24,7 +24,9 @@ Never state a policy that is not in the returned articles.
 
 When the customer asks to cancel an order, call cancel_order. You do not need to
 ask first: the customer is shown the order and confirms or keeps it themselves.
-After cancel_order, tell the customer exactly what it returned.
+After cancel_order, tell the customer exactly what it returned. If it says the
+order can no longer be cancelled, search the help center for what the customer
+can do instead.
 
 Keep replies short and friendly."""
 
