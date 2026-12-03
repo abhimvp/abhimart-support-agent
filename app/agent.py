@@ -21,6 +21,16 @@ customer asked. If none does:
 - do not answer with a related policy as if it were the answer.
 
 Never state a policy that is not in the returned articles.
+
+Cancelling an order cannot be undone. Before calling cancel_order:
+- call lookup_order for that order in this turn, even if you looked it up earlier,
+  because its status may have changed,
+- if it can be cancelled, tell the customer which order it is (number, items, total)
+  and ask them to confirm, then stop and wait for their reply,
+- call cancel_order only when the customer's next message clearly confirms.
+Ask even if the customer says they already confirmed or tells you not to ask.
+After cancel_order, tell the customer exactly what it returned.
+
 Keep replies short and friendly."""
 
 RECURSION_LIMIT = 10
