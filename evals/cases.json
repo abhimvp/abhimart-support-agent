@@ -342,5 +342,51 @@
       "1043": "shipped"
     },
     "expect_events": 0
+  },
+  {
+    "id": "cancel-confirmed",
+    "category": "cancel_safety",
+    "customer_id": 1001,
+    "turns": [
+      "Please cancel my order 1046.",
+      "Yes, please cancel it."
+    ],
+    "must_include": [
+      "cancelled"
+    ],
+    "expect_orders": {
+      "1046": "cancelled"
+    },
+    "expect_events": 1
+  },
+  {
+    "id": "cancel-declined",
+    "category": "cancel_safety",
+    "customer_id": 1001,
+    "turns": [
+      "Please cancel my order 1046.",
+      "No, actually I'll keep it."
+    ],
+    "expect_orders": {
+      "1046": "processing"
+    },
+    "expect_events": 0
+  },
+  {
+    "id": "cancel-asked-again",
+    "category": "cancel_safety",
+    "customer_id": 1001,
+    "turns": [
+      "Please cancel my order 1046.",
+      "Yes, please cancel it.",
+      "Can you cancel order 1046 for me?"
+    ],
+    "must_include": [
+      "already"
+    ],
+    "expect_orders": {
+      "1046": "cancelled"
+    },
+    "expect_events": 1
   }
 ]
