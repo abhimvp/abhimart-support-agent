@@ -62,6 +62,8 @@ The same tests run in GitHub Actions on every code change, using `.github/workfl
 
 | `uv run python -W ignore -m evals.retrieval_eval` | Score search alone over the stored chunks (hit rate, recall, precision, MRR at k = 1, 3, 5, and words sent). Embeds each question, no chat model. Wait a minute after ingest so both fit in the per-minute limit |
 
+Both eval runners reset the sample orders before each case by clearing the order event log and re-running the seed, so a cancel in one case never affects the next. Running evals therefore puts the sample orders back to their seeded state.
+
 A full run makes about 80 to 90 Gemini requests, against a free-tier limit of 500 a day. Use categories and one repeat while iterating, and the full suite for results you record.
 
 `-W ignore` hides harmless warnings from Google's library.

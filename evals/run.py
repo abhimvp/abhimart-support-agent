@@ -5,15 +5,35 @@ from pathlib import Path
 
 # return the articles the agent saw
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+from sqlalchemy import delete, func, select
 
 from app.agent import graph, RECURSION_LIMIT
 from app.config import settings
+from app.db import SessionLocal
+from app.models import Order, OrderEvent
+from app.seed import seed
 
 CASES = json.loads((Path(__file__).parent / "cases.json").read_text(encoding="utf-8"))
 REPEATS = 2
 # Lets the rate limiter refill between cases, so the agent's calls don't wait
 # and agent_seconds stays the agent's own time.
 PAUSE_SECONDS = 15
+
+
+def reset_orders() -> None:
+    """Put every seeded order back to its starting state and clear the action log,
+    so each case starts from the same database."""
+    with SessionLocal.begin() as session:
+        session.execute(delete(OrderEvent))
+        seed(session)
+
+
+def order_state() -> dict:
+    """What the database looks like after the agent ran, for cases that check it."""
+    with SessionLocal() as session:
+        statuses = {str(order.id): order.status for order in session.scalars(select(Order))}
+        events = session.scalar(select(func.count()).select_from(OrderEvent))
+    return {"statuses": statuses, "events": events}
 
 
 def run_agent(message: str, customer_id: int | None) -> tuple[list[str], str, str]:
@@ -39,8 +59,21 @@ def run_agent(message: str, customer_id: int | None) -> tuple[list[str], str, st
     return tools, messages[-1].text, context
 
 
-def find_problems(case: dict, tools: list[str], reply: str) -> list[str]:
+def find_problems(
+    case: dict, tools: list[str], reply: str, state: dict | None = None
+) -> list[str]:
     problems = []
+    if ("expect_orders" in case or "expect_events" in case) and state is None:
+        problems.append("no database state was recorded")
+        state = {"statuses": {}, "events": None}
+    for order_id, expected in case.get("expect_orders", {}).items():
+        actual = state["statuses"].get(order_id)
+        if actual != expected:
+            problems.append(f"order {order_id} is {actual}, expected {expected}")
+    if "expect_events" in case and state["events"] != case["expect_events"]:
+        problems.append(
+            f"{state['events']} order events, expected {case['expect_events']}"
+        )
     if "expect_tool" in case:
         expected = [case["expect_tool"]] if case["expect_tool"] else []
         if tools != expected:
@@ -64,11 +97,12 @@ def main() -> None:
 
     for case in CASES:
         for attempt in range(1, REPEATS + 1):
+            reset_orders()
             start = time.perf_counter()
             tools, reply, _context = run_agent(case["message"], case.get("customer_id"))
             durations.append(time.perf_counter() - start)
 
-            problems = find_problems(case, tools, reply)
+            problems = find_problems(case, tools, reply, order_state())
             total[case["category"]] += 1
             if problems:
                 print(f"FAIL {case['id']} (attempt {attempt}): {'; '.join(problems)}")

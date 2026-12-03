@@ -4,7 +4,15 @@ import time
 from langsmith import Client
 from collections import defaultdict
 from app.config import settings
-from evals.run import CASES, PAUSE_SECONDS, REPEATS, find_problems, run_agent
+from evals.run import (
+    CASES,
+    PAUSE_SECONDS,
+    REPEATS,
+    find_problems,
+    order_state,
+    reset_orders,
+    run_agent,
+)
 from evals.faithfulness import judge_faithfulness
 
 DATASET_NAME = "abhimart-support-cases-v3"
@@ -37,9 +45,11 @@ def sync_dataset() -> None:
 
 
 def target(inputs: dict) -> dict:
+    reset_orders()
     start = time.perf_counter()
     tools, reply, context = run_agent(inputs["message"], inputs.get("customer_id"))
     seconds = time.perf_counter() - start
+    state = order_state()
     verdict = judge_faithfulness(inputs["message"], context, reply) if context else None
     time.sleep(PAUSE_SECONDS)
     return {
@@ -49,11 +59,14 @@ def target(inputs: dict) -> dict:
         "context": context,
         "faithful": verdict.faithful if verdict else None,
         "unsupported_claims": verdict.unsupported_claims if verdict else [],
+        "orders": state,
     }
 
 
 def passed(outputs: dict, reference_outputs: dict) -> dict:
-    problems = find_problems(reference_outputs, outputs["tools"], outputs["reply"])
+    problems = find_problems(
+        reference_outputs, outputs["tools"], outputs["reply"], outputs.get("orders")
+    )
     return {"key": "passed", "score": not problems, "comment": "; ".join(problems)}
 
 
