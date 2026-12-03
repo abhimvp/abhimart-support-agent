@@ -11,6 +11,8 @@ Run these from the project root.
 | `docker compose up -d --wait` | Start Postgres and wait until it is healthy |
 | `uv run alembic upgrade head` | Create the tables by applying all migrations |
 | `uv run python -m app.seed` | Add sample customers, products and orders. Safe to run again |
+| `uv run python -W ignore -m app.ingest` | Split the policies and help articles into chunks, embed them and store them, replacing what was there. Uses small-to-big by default; `--strategy whole`, `heading`, `fixed120` or `fixed40` stores another strategy for comparison. Embeds one text per chunk, at most 90 per minute |
+| `uv run python -W ignore -m app.knowledge_service "Do you ship to Canada?"` | Show which articles search returns for a question, with distances. One embedding request |
 
 ## Run the app
 
@@ -58,7 +60,7 @@ The same tests run in GitHub Actions on every code change, using `.github/workfl
 | `uv run python -W ignore -m evals.langsmith_eval --name my-change` | Run all cases twice and save an experiment in LangSmith named after the change |
 | `uv run python -W ignore -m evals.langsmith_eval --categories policy_answers help_center_answers --repeats 1` | Quick check: only some categories, once each, to save Gemini requests |
 
-| `uv run python -W ignore -m evals.retrieval_eval` | Score search alone (hit rate, recall, precision, MRR at k = 1, 3, 5). One embedding request, no chat model |
+| `uv run python -W ignore -m evals.retrieval_eval` | Score search alone over the stored chunks (hit rate, recall, precision, MRR at k = 1, 3, 5, and words sent). Embeds each question, no chat model. Wait a minute after ingest so both fit in the per-minute limit |
 
 A full run makes about 80 to 90 Gemini requests, against a free-tier limit of 500 a day. Use categories and one repeat while iterating, and the full suite for results you record.
 

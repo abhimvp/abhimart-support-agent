@@ -87,7 +87,6 @@ class HelpArticle(Base):
     slug: Mapped[str] = mapped_column(String(200), unique=True)
     title: Mapped[str] = mapped_column(String(300))
     content: Mapped[str] = mapped_column(Text)
-    embedding: Mapped[list[float]] = mapped_column(VECTOR(EMBEDDING_DIMENSIONS))
     chunks: Mapped[list["HelpChunk"]] = relationship(cascade="all, delete-orphan")
 
 

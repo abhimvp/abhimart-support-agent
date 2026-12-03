@@ -51,7 +51,7 @@ def load_documents() -> list[dict[str, str]]:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Embed and store the help articles.")
-    parser.add_argument("--strategy", choices=STRATEGIES, default="whole")
+    parser.add_argument("--strategy", choices=STRATEGIES, default="small_to_big")
     args = parser.parse_args()
 
     documents = load_documents()
@@ -62,22 +62,15 @@ if __name__ == "__main__":
         for position, chunk in enumerate(split(doc["content"]))
     ]
 
-    texts = [doc["content"] for doc in documents] + [
-        chunk.content for _, _, chunk in chunks
-    ]
-    titles = [doc["title"] for doc in documents] + [
-        f"{doc['title']} - {chunk.heading}" if chunk.heading else doc["title"]
-        for doc, _, chunk in chunks
-    ]
-    vectors = embed_in_batches(texts, titles)
-    # Article embeddings are still used by search until it moves to chunks.
-    article_vectors = vectors[: len(documents)]
-    chunk_vectors = vectors[len(documents) :]
+    chunk_vectors = embed_in_batches(
+        [chunk.content for _, _, chunk in chunks],
+        [
+            f"{doc['title']} - {chunk.heading}" if chunk.heading else doc["title"]
+            for doc, _, chunk in chunks
+        ],
+    )
 
-    articles = {
-        doc["slug"]: HelpArticle(**doc, embedding=vector)
-        for doc, vector in zip(documents, article_vectors)
-    }
+    articles = {doc["slug"]: HelpArticle(**doc) for doc in documents}
     for (doc, position, chunk), vector in zip(chunks, chunk_vectors):
         articles[doc["slug"]].chunks.append(
             HelpChunk(

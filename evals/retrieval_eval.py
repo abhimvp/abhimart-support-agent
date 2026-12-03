@@ -5,6 +5,7 @@ from statistics import mean
 
 from app.db import SessionLocal
 from app.knowledge_service import (
+    CHUNKS_TO_FETCH,
     best_chunk_per_article,
     nearest_chunks,
 )
@@ -12,8 +13,6 @@ from app.llm import get_embeddings
 from sqlalchemy import func, select
 from app.models import HelpChunk
 
-# Enough chunks that, after keeping one per article, at least 5 articles remain.
-CHUNKS_TO_FETCH = 50
 CASES = json.loads(
     (Path(__file__).parent / "retrieval_cases.json").read_text(encoding="utf-8")
 )

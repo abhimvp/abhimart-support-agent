@@ -28,7 +28,7 @@ def search_help_center(question: str) -> str:
     rewards or other store rules. Pass the customer's question in your own words."""
     with SessionLocal() as session:
         results = search_articles(session, question)
-    return "\n\n".join(f"[{result.slug}]\n{result.content}" for result in results)
+    return "\n\n".join(f"[{result.slug}]\n{result.section}" for result in results)
 
 
 TOOLS = [lookup_order, search_help_center]

@@ -9,34 +9,8 @@ from app.llm import get_embeddings
 from app.models import HelpArticle, HelpChunk
 
 DEFAULT_TOP_K = 3
-
-
-@dataclass
-class SearchResult:
-    slug: str
-    title: str
-    content: str
-    distance: float
-
-
-def nearest_articles(
-    session: Session, vector: list[float], top_k: int = DEFAULT_TOP_K
-) -> list[SearchResult]:
-    distance = HelpArticle.embedding.cosine_distance(vector)
-    rows = session.execute(
-        select(
-            HelpArticle.slug,
-            HelpArticle.title,
-            HelpArticle.content,
-            distance.label("distance"),
-        )
-        .order_by(distance)
-        .limit(top_k)
-    ).all()
-    return [
-        SearchResult(row.slug, row.title, row.content, float(row.distance))
-        for row in rows
-    ]
+# Enough chunks that, after keeping one per article, at least 5 articles remain.
+CHUNKS_TO_FETCH = 50
 
 
 @dataclass
@@ -81,12 +55,16 @@ def best_chunk_per_article(chunks: list[ChunkResult], limit: int) -> list[ChunkR
 
 def search_articles(
     session: Session, question: str, top_k: int = DEFAULT_TOP_K
-) -> list[SearchResult]:
+) -> list[ChunkResult]:
+    """Match the question against small chunks and return the best chunk of each of
+    the top_k articles. Callers send each result's section, not the chunk."""
     vector = get_embeddings().embed_query(question, task_type="RETRIEVAL_QUERY")
-    return nearest_articles(session, vector, top_k)
+    return best_chunk_per_article(
+        nearest_chunks(session, vector, CHUNKS_TO_FETCH), top_k
+    )
 
 
 if __name__ == "__main__":
     with SessionLocal() as session:
         for result in search_articles(session, sys.argv[1]):
-            print(f"{result.distance:.3f}  {result.slug}")
+            print(f"{result.distance:.3f}  {result.slug}  {result.heading}")

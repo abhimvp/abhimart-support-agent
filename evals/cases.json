@@ -247,5 +247,37 @@
     "customer_id": 1001,
     "message": "I bought a backpack on December 5. Until when can I return it?",
     "must_include": ["January 31"]
+  },
+  {
+    "id": "long-doc-trackpad",
+    "category": "long_doc_answers",
+    "customer_id": 1001,
+    "message": "The trackpad on my Nimbus 14 stopped working. What can I try?",
+    "expect_tool": "search_help_center",
+    "must_include": ["F9"]
+  },
+  {
+    "id": "long-doc-charging-port",
+    "category": "long_doc_answers",
+    "customer_id": 1001,
+    "message": "Which port do I use to charge my Nimbus 14?",
+    "expect_tool": "search_help_center",
+    "must_include": ["left"]
+  },
+  {
+    "id": "long-doc-pricing-error",
+    "category": "long_doc_answers",
+    "customer_id": 1001,
+    "message": "You listed an item at a clearly wrong price and I ordered it. What happens now?",
+    "expect_tool": "search_help_center",
+    "must_include": ["48 hours"]
+  },
+  {
+    "id": "long-doc-arbitration",
+    "category": "long_doc_answers",
+    "customer_id": 1001,
+    "message": "How do I opt out of arbitration?",
+    "expect_tool": "search_help_center",
+    "must_include": ["30 days"]
   }
 ]
