@@ -25,7 +25,10 @@ def main() -> None:
     too_lenient = []
     for item in ITEMS:
         verdict = judge_faithfulness(
-            item["question"], load_context(item["context"]), item["answer"]
+            item["question"],
+            load_context(item["context"]),
+            item["answer"],
+            "\n\n".join(item.get("order_records", [])),
         )
         if verdict.faithful == item["faithful"]:
             agree += 1

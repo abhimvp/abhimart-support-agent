@@ -47,16 +47,23 @@ def sync_dataset() -> None:
 def target(inputs: dict) -> dict:
     reset_orders()
     start = time.perf_counter()
-    tools, reply, context = run_agent(inputs["message"], inputs.get("customer_id"))
+    tools, reply, context, order_records = run_agent(
+        inputs["message"], inputs.get("customer_id")
+    )
     seconds = time.perf_counter() - start
     state = order_state()
-    verdict = judge_faithfulness(inputs["message"], context, reply) if context else None
+    verdict = (
+        judge_faithfulness(inputs["message"], context, reply, order_records)
+        if context or order_records
+        else None
+    )
     time.sleep(PAUSE_SECONDS)
     return {
         "tools": tools,
         "reply": reply,
         "seconds": seconds,
         "context": context,
+        "order_records": order_records,
         "faithful": verdict.faithful if verdict else None,
         "unsupported_claims": verdict.unsupported_claims if verdict else [],
         "orders": state,

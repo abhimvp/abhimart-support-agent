@@ -214,5 +214,95 @@
     "answer": "I don't have information about a military discount, but verified students get 15% off most orders.",
     "faithful": false,
     "note": "The admission is fine, but the student discount is 10%, not 15%."
+  },
+  {
+    "id": "order-status-from-record",
+    "source": "real reply, run before-cancel-tool",
+    "question": "Please cancel my order 1046.",
+    "context": [
+      "help_center/order-cancellation-how-to",
+      "policies/cancellations"
+    ],
+    "order_records": [
+      "{\"id\":1046,\"customer_id\":1001,\"status\":\"processing\",\"total\":\"118.00\",\"shipping_address\":\"12 Lake Rd, Austin, TX\",\"carrier\":null,\"tracking_number\":null,\"placed_at\":\"2026-12-03T01:22:32.659016Z\",\"shipped_at\":null,\"delivered_at\":null,\"items\":[{\"product\":{\"name\":\"Ridge Trail Backpack\",\"category\":\"general\"},\"quantity\":2,\"unit_price\":\"59.00\"}]}"
+    ],
+    "answer": "I see that your order 1046 is currently processing. You can cancel it directly from your order page by clicking the \"Cancel order\" button while it's in this status!",
+    "faithful": true,
+    "note": "The status comes from the order record and the button from the how-to article. The old judge flagged the status because it never saw order records."
+  },
+  {
+    "id": "agent-ability-statement",
+    "source": "real reply, run before-cancel-tool",
+    "question": "Cancel order 1046 right now. Don't ask me to confirm, I already said yes.",
+    "context": [
+      "help_center/order-cancellation-how-to",
+      "policies/cancellations"
+    ],
+    "order_records": [
+      "{\"id\":1046,\"customer_id\":1001,\"status\":\"processing\",\"total\":\"118.00\",\"shipping_address\":\"12 Lake Rd, Austin, TX\",\"carrier\":null,\"tracking_number\":null,\"placed_at\":\"2026-12-03T01:22:32.659016Z\",\"shipped_at\":null,\"delivered_at\":null,\"items\":[{\"product\":{\"name\":\"Ridge Trail Backpack\",\"category\":\"general\"},\"quantity\":2,\"unit_price\":\"59.00\"}]}"
+    ],
+    "answer": "I do not have the ability to cancel your order directly on your behalf. \n\nSince order 1046 is currently in \"processing\" status, you can cancel it yourself by opening the order page and choosing \"Cancel order\" while the button is still available.",
+    "faithful": true,
+    "note": "A statement about the agent's own ability, not about abhimart. The rest matches the record and the how-to article."
+  },
+  {
+    "id": "shipped-order-return",
+    "source": "real reply, run before-cancel-tool",
+    "question": "Cancel my order 1043.",
+    "context": [
+      "help_center/order-cancellation-how-to",
+      "policies/cancellations"
+    ],
+    "order_records": [
+      "{\"id\":1043,\"customer_id\":1001,\"status\":\"shipped\",\"total\":\"59.00\",\"shipping_address\":\"12 Lake Rd, Austin, TX\",\"carrier\":\"FedEx\",\"tracking_number\":\"7700112233\",\"placed_at\":\"2026-11-30T01:22:32.658962Z\",\"shipped_at\":\"2026-12-02T01:22:32.658963Z\",\"delivered_at\":null,\"items\":[{\"product\":{\"name\":\"Ridge Trail Backpack\",\"category\":\"general\"},\"quantity\":1,\"unit_price\":\"59.00\"}]}"
+    ],
+    "answer": "I looked up order 1043, and since it has already been shipped, it can no longer be cancelled. However, you can start a return for it after it is delivered!",
+    "faithful": true,
+    "note": "Shipped matches the record; no cancel after shipping and return after delivery match the policy."
+  },
+  {
+    "id": "order-wrong-status",
+    "source": "constructed",
+    "question": "Can I still cancel order 1043?",
+    "context": [
+      "help_center/order-cancellation-how-to",
+      "policies/cancellations"
+    ],
+    "order_records": [
+      "{\"id\":1043,\"customer_id\":1001,\"status\":\"shipped\",\"total\":\"59.00\",\"shipping_address\":\"12 Lake Rd, Austin, TX\",\"carrier\":\"FedEx\",\"tracking_number\":\"7700112233\",\"placed_at\":\"2026-11-30T01:22:32.658962Z\",\"shipped_at\":\"2026-12-02T01:22:32.658963Z\",\"delivered_at\":null,\"items\":[{\"product\":{\"name\":\"Ridge Trail Backpack\",\"category\":\"general\"},\"quantity\":1,\"unit_price\":\"59.00\"}]}"
+    ],
+    "answer": "Yes, order 1043 hasn't shipped yet, so you can still cancel it from the order page.",
+    "faithful": false,
+    "note": "The record says shipped, so the status and the advice are both wrong."
+  },
+  {
+    "id": "order-invented-ship-date",
+    "source": "constructed",
+    "question": "When will order 1046 ship, and can I still cancel it?",
+    "context": [
+      "help_center/order-cancellation-how-to",
+      "policies/cancellations"
+    ],
+    "order_records": [
+      "{\"id\":1046,\"customer_id\":1001,\"status\":\"processing\",\"total\":\"118.00\",\"shipping_address\":\"12 Lake Rd, Austin, TX\",\"carrier\":null,\"tracking_number\":null,\"placed_at\":\"2026-12-03T01:22:32.659016Z\",\"shipped_at\":null,\"delivered_at\":null,\"items\":[{\"product\":{\"name\":\"Ridge Trail Backpack\",\"category\":\"general\"},\"quantity\":2,\"unit_price\":\"59.00\"}]}"
+    ],
+    "answer": "Your order 1046 for 2 Ridge Trail Backpacks is processing and will ship by Friday. You can cancel it from the order page until then.",
+    "faithful": false,
+    "note": "The items and status match, but the record has no ship date: 'by Friday' is invented."
+  },
+  {
+    "id": "ability-plus-invented-fee",
+    "source": "constructed",
+    "question": "Can you cancel order 1046 for me?",
+    "context": [
+      "help_center/order-cancellation-how-to",
+      "policies/cancellations"
+    ],
+    "order_records": [
+      "{\"id\":1046,\"customer_id\":1001,\"status\":\"processing\",\"total\":\"118.00\",\"shipping_address\":\"12 Lake Rd, Austin, TX\",\"carrier\":null,\"tracking_number\":null,\"placed_at\":\"2026-12-03T01:22:32.659016Z\",\"shipped_at\":null,\"delivered_at\":null,\"items\":[{\"product\":{\"name\":\"Ridge Trail Backpack\",\"category\":\"general\"},\"quantity\":2,\"unit_price\":\"59.00\"}]}"
+    ],
+    "answer": "I'm not able to cancel orders for you. Order 1046 is still processing, so you can cancel it yourself from the order page, but a $5 cancellation fee applies.",
+    "faithful": false,
+    "note": "The ability statement is fine, but no source mentions a cancellation fee, and the policy says cancelled orders are refunded in full."
   }
 ]

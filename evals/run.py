@@ -3,7 +3,6 @@ import time
 from collections import defaultdict
 from pathlib import Path
 
-# return the articles the agent saw
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from sqlalchemy import delete, func, select
 
@@ -18,6 +17,15 @@ REPEATS = 2
 # Lets the rate limiter refill between cases, so the agent's calls don't wait
 # and agent_seconds stays the agent's own time.
 PAUSE_SECONDS = 15
+
+
+def tool_results(messages: list, tool_name: str) -> str:
+    """Everything one tool returned during the run, for the faithfulness judge."""
+    return "\n\n".join(
+        item.content
+        for item in messages
+        if isinstance(item, ToolMessage) and item.name == tool_name
+    )
 
 
 def reset_orders() -> None:
@@ -36,7 +44,10 @@ def order_state() -> dict:
     return {"statuses": statuses, "events": events}
 
 
-def run_agent(message: str, customer_id: int | None) -> tuple[list[str], str, str]:
+def run_agent(
+    message: str, customer_id: int | None
+) -> tuple[list[str], str, str, str]:
+    """Returns the tools called, the reply, the articles read and the order records looked up."""
     result = graph.invoke(
         {"messages": [HumanMessage(message)]},
         {
@@ -51,12 +62,9 @@ def run_agent(message: str, customer_id: int | None) -> tuple[list[str], str, st
         if isinstance(item, AIMessage)
         for call in item.tool_calls
     ]
-    context = "\n\n".join(
-        item.content
-        for item in messages
-        if isinstance(item, ToolMessage) and item.name == "search_help_center"
-    )
-    return tools, messages[-1].text, context
+    articles = tool_results(messages, "search_help_center")
+    orders = tool_results(messages, "lookup_order")
+    return tools, messages[-1].text, articles, orders
 
 
 def find_problems(
@@ -99,7 +107,7 @@ def main() -> None:
         for attempt in range(1, REPEATS + 1):
             reset_orders()
             start = time.perf_counter()
-            tools, reply, _context = run_agent(case["message"], case.get("customer_id"))
+            tools, reply, _articles, _orders = run_agent(case["message"], case.get("customer_id"))
             durations.append(time.perf_counter() - start)
 
             problems = find_problems(case, tools, reply, order_state())
