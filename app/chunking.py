@@ -5,6 +5,8 @@ from dataclasses import dataclass
 class Chunk:
     heading: str
     content: str
+    # The text sent to the agent when this chunk matches. Empty means the chunk itself.
+    section: str = ""
 
 
 def whole_document(text: str) -> list[Chunk]:
@@ -38,3 +40,12 @@ def fixed_size(text: str, size: int = 120, overlap: int = 30) -> list[Chunk]:
         if start + size >= len(words):
             return chunks
         start += size - overlap
+
+
+def small_to_big(text: str, size: int = 40, overlap: int = 10) -> list[Chunk]:
+    """Small pieces to match on, each pointing to its whole section to send."""
+    chunks = []
+    for section in by_heading(text):
+        for piece in fixed_size(section.content, size, overlap):
+            chunks.append(Chunk(section.heading, piece.content, section.content))
+    return chunks

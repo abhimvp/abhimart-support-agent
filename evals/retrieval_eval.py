@@ -4,9 +4,16 @@ from pathlib import Path
 from statistics import mean
 
 from app.db import SessionLocal
-from app.knowledge_service import nearest_articles
+from app.knowledge_service import (
+    best_chunk_per_article,
+    nearest_chunks,
+)
 from app.llm import get_embeddings
+from sqlalchemy import func, select
+from app.models import HelpChunk
 
+# Enough chunks that, after keeping one per article, at least 5 articles remain.
+CHUNKS_TO_FETCH = 50
 CASES = json.loads(
     (Path(__file__).parent / "retrieval_cases.json").read_text(encoding="utf-8")
 )
@@ -30,9 +37,14 @@ def main() -> None:
         [case["question"] for case in CASES], task_type="RETRIEVAL_QUERY"
     )
     with SessionLocal() as session:
+        chunk_count = session.scalar(select(func.count()).select_from(HelpChunk))
         results = [
-            nearest_articles(session, vector, max(K_VALUES)) for vector in vectors
+            best_chunk_per_article(
+                nearest_chunks(session, vector, CHUNKS_TO_FETCH), max(K_VALUES)
+            )
+            for vector in vectors
         ]
+    print(f"Searching {chunk_count} chunks\n")
 
     answerable = [
         (case, found) for case, found in zip(CASES, results) if case["relevant"]
@@ -53,7 +65,8 @@ def main() -> None:
             f"    {mean(s['precision'] for s in scores):.2f}       {mean(s['mrr'] for s in scores):.2f}"
         )
 
-    words = [sum(len(r.content.split()) for r in found[:3]) for found in results]
+    # The agent receives each matched chunk's section, not the chunk itself.
+    words = [sum(len(r.section.split()) for r in found[:3]) for found in results]
     print(
         f"\nWords sent to the agent at k=3: average {mean(words):.0f}, max {max(words)}"
     )

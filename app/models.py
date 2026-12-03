@@ -88,3 +88,18 @@ class HelpArticle(Base):
     title: Mapped[str] = mapped_column(String(300))
     content: Mapped[str] = mapped_column(Text)
     embedding: Mapped[list[float]] = mapped_column(VECTOR(EMBEDDING_DIMENSIONS))
+    chunks: Mapped[list["HelpChunk"]] = relationship(cascade="all, delete-orphan")
+
+
+class HelpChunk(Base):
+    __tablename__ = "help_chunks"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    article_id: Mapped[int] = mapped_column(
+        ForeignKey("help_articles.id", ondelete="CASCADE"), index=True
+    )
+    position: Mapped[int]
+    heading: Mapped[str] = mapped_column(String(300))
+    content: Mapped[str] = mapped_column(Text)
+    section: Mapped[str] = mapped_column(Text)
+    embedding: Mapped[list[float]] = mapped_column(VECTOR(EMBEDDING_DIMENSIONS))
