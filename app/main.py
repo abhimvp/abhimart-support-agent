@@ -14,7 +14,12 @@ from app.auth import (
 )
 from app.models import Customer, Order
 from app.db import engine, get_session
-from app.order_service import OrderNotFound, get_customer_order
+from app.order_service import (
+    OrderNotCancellable,
+    OrderNotFound,
+    cancel_customer_order,
+    get_customer_order,
+)
 from app.schemas import ChatRequest, ChatResponse, OrderRead, Token
 from app.agent import graph, RECURSION_LIMIT
 
@@ -48,6 +53,26 @@ def read_order(
         return get_customer_order(session, order_id, customer_id)
     except OrderNotFound:
         raise HTTPException(status_code=404, detail="order not found")
+
+
+@app.post("/orders/{order_id}/cancel", response_model=OrderRead)
+def cancel_order(
+    order_id: int,
+    customer_id: CurrentCustomer,
+    session: Annotated[Session, Depends(get_session)],
+) -> Order:
+    """Cancel an order that has not shipped. Repeating the request is safe."""
+    try:
+        cancel_customer_order(session, order_id, customer_id, actor="api")
+    except OrderNotFound:
+        raise HTTPException(status_code=404, detail="order not found")
+    except OrderNotCancellable as error:
+        raise HTTPException(
+            status_code=409,
+            detail=f"order is {error.status} and can no longer be cancelled",
+        )
+    session.commit()
+    return get_customer_order(session, order_id, customer_id)
 
 
 @app.post("/chat", response_model=ChatResponse)

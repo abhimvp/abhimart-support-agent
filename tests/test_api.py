@@ -1,4 +1,7 @@
 import pytest
+from sqlalchemy import select
+
+from app.models import Order, OrderEvent
 
 BAD_TOKEN = {"Authorization": "Bearer not.a.real.token"}
 
@@ -28,8 +31,44 @@ def test_customer_cannot_read_another_customers_order(client, asha, ben):
     assert client.get("/orders/1043", headers=ben).status_code == 404
 
 
-@pytest.mark.parametrize("method, path", [("get", "/orders/1043"), ("post", "/chat")])
+@pytest.mark.parametrize(
+    "method, path",
+    [("get", "/orders/1043"), ("post", "/chat"), ("post", "/orders/1046/cancel")],
+)
 @pytest.mark.parametrize("headers", [{}, BAD_TOKEN])
 def test_requests_without_a_valid_token_are_rejected(client, method, path, headers):
     response = client.request(method, path, headers=headers, json={"message": "hi"})
     assert response.status_code == 401
+
+
+def cancel_events(db, order_id):
+    return db.scalars(select(OrderEvent).where(OrderEvent.order_id == order_id)).all()
+
+
+def test_customer_can_cancel_own_processing_order(client, asha, db):
+    response = client.post("/orders/1046/cancel", headers=asha)
+    assert response.status_code == 200
+    assert response.json()["status"] == "cancelled"
+    [event] = cancel_events(db, 1046)
+    assert (event.action, event.actor) == ("cancelled", "api")
+
+
+def test_repeating_a_cancel_is_safe(client, asha, db):
+    first = client.post("/orders/1046/cancel", headers=asha)
+    second = client.post("/orders/1046/cancel", headers=asha)
+    assert first.status_code == second.status_code == 200
+    assert second.json()["status"] == "cancelled"
+    assert len(cancel_events(db, 1046)) == 1
+
+
+def test_shipped_order_cannot_be_cancelled(client, asha, db):
+    response = client.post("/orders/1043/cancel", headers=asha)
+    assert response.status_code == 409
+    assert response.json()["detail"] == "order is shipped and can no longer be cancelled"
+    assert db.get(Order, 1043).status == "shipped"
+
+
+def test_customer_cannot_cancel_another_customers_order(client, asha, db):
+    assert client.post("/orders/2002/cancel", headers=asha).status_code == 404
+    assert db.get(Order, 2002).status == "processing"
+    assert cancel_events(db, 2002) == []
