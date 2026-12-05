@@ -31,9 +31,23 @@ def test_customer_cannot_read_another_customers_order(client, asha, ben):
     assert client.get("/orders/1043", headers=ben).status_code == 404
 
 
+def test_customer_lists_only_own_orders(client, asha, ben):
+    asha_orders = client.get("/orders", headers=asha).json()
+    ben_orders = client.get("/orders", headers=ben).json()
+    assert sorted(order["id"] for order in asha_orders) == [1042, 1043, 1045, 1046]
+    assert sorted(order["id"] for order in ben_orders) == [2001, 2002]
+
+
+def test_orders_are_listed_newest_first(client, asha):
+    placed = [
+        order["placed_at"] for order in client.get("/orders", headers=asha).json()
+    ]
+    assert placed == sorted(placed, reverse=True)
+
+
 @pytest.mark.parametrize(
     "method, path",
-    [("get", "/orders/1043"), ("post", "/chat"), ("post", "/orders/1046/cancel")],
+    [("get", "/orders/1043"), ("post", "/chat"), ("post", "/orders/1046/cancel"),("get", "/orders")],
 )
 @pytest.mark.parametrize("headers", [{}, BAD_TOKEN])
 def test_requests_without_a_valid_token_are_rejected(client, method, path, headers):
@@ -64,7 +78,9 @@ def test_repeating_a_cancel_is_safe(client, asha, db):
 def test_shipped_order_cannot_be_cancelled(client, asha, db):
     response = client.post("/orders/1043/cancel", headers=asha)
     assert response.status_code == 409
-    assert response.json()["detail"] == "order is shipped and can no longer be cancelled"
+    assert (
+        response.json()["detail"] == "order is shipped and can no longer be cancelled"
+    )
     assert db.get(Order, 1043).status == "shipped"
 
 
@@ -85,7 +101,11 @@ def test_chat_rejects_a_conversation_id_that_is_not_a_uuid(client, asha):
     "body",
     [
         {},
-        {"message": "hi", "confirm": True, "conversation_id": "1c7a3b0e-1111-4c4c-9d9d-000000000001"},
+        {
+            "message": "hi",
+            "confirm": True,
+            "conversation_id": "1c7a3b0e-1111-4c4c-9d9d-000000000001",
+        },
         {"confirm": True},
     ],
 )

@@ -15,12 +15,12 @@ from app.order_service import (
     OrderNotFound,
     cancel_customer_order,
     get_customer_order,
+    list_customer_orders,
 )
 from app.schemas import ChatRequest, ChatResponse, OrderRead, Token
 from app.agent import build_graph
 from app.chat import NothingToConfirm, run_turn
 from app.memory import postgres_checkpointer
-
 
 
 @asynccontextmanager
@@ -47,6 +47,15 @@ def ready() -> dict[str, str]:
     except OperationalError:
         raise HTTPException(status_code=503, detail="database unavailable")
     return {"status": "ready"}
+
+
+@app.get("/orders", response_model=list[OrderRead])
+def list_orders(
+    customer_id: CurrentCustomer,
+    session: Annotated[Session, Depends(get_session)],
+) -> list[Order]:
+    """The logged-in customer's most recent orders, newest first."""
+    return list_customer_orders(session, customer_id)
 
 
 @app.get("/orders/{order_id}", response_model=OrderRead)
@@ -93,7 +102,9 @@ def chat(request: ChatRequest, customer_id: CurrentCustomer) -> ChatResponse:
             confirm=request.confirm,
         )
     except NothingToConfirm:
-        raise HTTPException(status_code=409, detail="nothing is waiting for confirmation")
+        raise HTTPException(
+            status_code=409, detail="nothing is waiting for confirmation"
+        )
 
 
 @app.post("/auth/login", response_model=Token)

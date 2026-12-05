@@ -36,6 +36,21 @@ def get_customer_order(session: Session, order_id: int, customer_id: int) -> Ord
     return order
 
 
+def list_customer_orders(
+    session: Session, customer_id: int, limit: int = 20
+) -> list[Order]:
+    """The customer's most recent orders, newest first. Only ever this customer's."""
+    return list(
+        session.scalars(
+            select(Order)
+            .where(Order.customer_id == customer_id)
+            .order_by(Order.placed_at.desc())
+            .limit(limit)
+            .options(selectinload(Order.items).selectinload(OrderItem.product))
+        )
+    )
+
+
 def cancel_customer_order(
     session: Session, order_id: int, customer_id: int, actor: str
 ) -> CancelResult:
