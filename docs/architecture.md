@@ -11,7 +11,7 @@ flowchart LR
     client(["Client"])
     login["POST /auth/login"]
     check["Token check"]
-    chat["POST /chat"]
+    chat["POST /chat<br/>POST /chat/stream"]
     orders["GET /orders<br/>GET /orders/{id}"]
     cancel["POST /orders/{id}/cancel"]
     agent[["Agent loop"]]
@@ -43,8 +43,9 @@ flowchart LR
 3. Every route passes the customer ID from the token to the order service, which finds an order only if it belongs to that customer. `GET /orders` lists that customer's own orders, newest first.
 4. `/chat` remembers the conversation. Each turn is saved in Postgres by LangGraph under a key built from the customer ID in the token and a conversation ID the client sends back, so a customer can only continue their own conversations.
 5. `POST /orders/{id}/cancel` cancels an order only while it is processing. The service locks the order row, so concurrent requests cannot both cancel it or race a shipment. A repeated cancel succeeds without changing anything. A shipped order gets 409, and someone else's order gets 404.
-6. `/chat` can also return a `pending_action` when the agent wants to cancel an order (see below). The client answers it with `confirm: true` or `confirm: false` instead of a message.
-7. Each real cancel adds a row to the append-only `order_events` log (order, customer, action, actor `api` or `agent`, time) in the same transaction as the status change, so neither is saved without the other.
+6. `POST /chat/stream` runs the same turn and sends the reply as Server-Sent Events: `token` events with the model's text as it is written (only the agent node's text, never tool calls or tool results), then a `done` event with the same response `/chat` returns. Both routes share `start_turn` and `finish_turn` in `app/chat.py`, so the confirmation rules cannot differ between them. The web app uses the stream; the evals use `/chat`'s `run_turn`.
+7. `/chat` can also return a `pending_action` when the agent wants to cancel an order (see below). The client answers it with `confirm: true` or `confirm: false` instead of a message.
+8. Each real cancel adds a row to the append-only `order_events` log (order, customer, action, actor `api` or `agent`, time) in the same transaction as the status change, so neither is saved without the other.
 
 ## Inside the agent loop
 

@@ -1,8 +1,10 @@
 from contextlib import asynccontextmanager
 from typing import Annotated
+from collections.abc import Iterator
 from uuid import uuid4
 
 from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi.sse import EventSourceResponse, ServerSentEvent
 from sqlalchemy import text, select
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
@@ -19,7 +21,7 @@ from app.order_service import (
 )
 from app.schemas import ChatRequest, ChatResponse, OrderRead, Token
 from app.agent import build_graph
-from app.chat import NothingToConfirm, run_turn
+from app.chat import NothingToConfirm, run_turn, stream_turn
 from app.memory import postgres_checkpointer
 
 
@@ -104,6 +106,32 @@ def chat(request: ChatRequest, customer_id: CurrentCustomer) -> ChatResponse:
     except NothingToConfirm:
         raise HTTPException(
             status_code=409, detail="nothing is waiting for confirmation"
+        )
+
+
+@app.post("/chat/stream", response_class=EventSourceResponse)
+def chat_stream(
+    request: ChatRequest, customer_id: CurrentCustomer
+) -> Iterator[ServerSentEvent]:
+    """Like /chat, but streams the reply as Server-Sent Events: `token` events with
+    text as it is written, then one `done` event with the full ChatResponse.
+    An answer with nothing waiting gets an `error` event."""
+    conversation_id = request.conversation_id or uuid4()
+    try:
+        for item in stream_turn(
+            app.state.graph,
+            customer_id,
+            conversation_id,
+            message=request.message,
+            confirm=request.confirm,
+        ):
+            if isinstance(item, ChatResponse):
+                yield ServerSentEvent(event="done", data=item)
+            else:
+                yield ServerSentEvent(event="token", data=item)
+    except NothingToConfirm:
+        yield ServerSentEvent(
+            event="error", data={"detail": "nothing is waiting for confirmation"}
         )
 
 

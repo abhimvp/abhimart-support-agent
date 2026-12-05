@@ -47,7 +47,13 @@ def test_orders_are_listed_newest_first(client, asha):
 
 @pytest.mark.parametrize(
     "method, path",
-    [("get", "/orders/1043"), ("post", "/chat"), ("post", "/orders/1046/cancel"),("get", "/orders")],
+    [
+        ("get", "/orders/1043"),
+        ("get", "/orders"),
+        ("post", "/chat"),
+        ("post", "/chat/stream"),
+        ("post", "/orders/1046/cancel"),
+    ],
 )
 @pytest.mark.parametrize("headers", [{}, BAD_TOKEN])
 def test_requests_without_a_valid_token_are_rejected(client, method, path, headers):

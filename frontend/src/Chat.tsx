@@ -3,12 +3,20 @@ import { useEffect, useRef, useState, type SubmitEvent } from "react";
 import { api } from "./api/client";
 import type { components } from "./api/schema";
 import Orders from "./Orders";
+import { readEvents } from "./api/sse";
 
+type ChatResponse = components["schemas"]["ChatResponse"];
 type PendingAction = components["schemas"]["PendingAction"];
 
 type Message = {
   from: "customer" | "agent";
   text: string;
+};
+
+// Returns a new list with the last message's text changed (state is never mutated).
+const updateLast = (old: Message[], change: (text: string) => string) => {
+  const last = old[old.length - 1];
+  return [...old.slice(0, -1), { ...last, text: change(last.text) }];
 };
 
 type Props = {
@@ -40,27 +48,54 @@ const Chat = ({ onLogout }: Props) => {
     setBusy(true);
     setError(null);
 
-    const { data, response } = await api.POST("/chat", {
+    const { data: stream, response } = await api.POST("/chat/stream", {
       body: { ...body, conversation_id: conversationId },
+      parseAs: "stream",
     });
 
-    setBusy(false);
     if (response.status === 401) {
+      setBusy(false);
       onLogout(); // token expired: back to login
       return;
     }
-    if (response.status === 409) {
-      setError("That order is no longer waiting for an answer.");
-      return;
-    }
-    if (!data) {
+    if (!stream) {
+      setBusy(false);
       setError("Something went wrong. Please try again.");
       return;
     }
 
-    setConversationId(data.conversation_id);
-    setPending(data.pending_action ?? null);
-    setMessages((old) => [...old, { from: "agent", text: data.reply }]);
+    // An empty agent bubble that the tokens fill in.
+    setMessages((old) => [...old, { from: "agent", text: "" }]);
+    let finished = false;
+    try {
+      for await (const { event, data } of readEvents(stream)) {
+        if (event === "token") {
+          const text = JSON.parse(data) as string;
+          setMessages((old) => updateLast(old, (current) => current + text));
+        } else if (event === "done") {
+          // The full reply replaces what was streamed: for a cancel it is the
+          // question written by code, which was never streamed.
+          const result = JSON.parse(data) as ChatResponse;
+          setConversationId(result.conversation_id);
+          setPending(result.pending_action ?? null);
+          setMessages((old) => updateLast(old, () => result.reply));
+          finished = true;
+        } else if (event === "error") {
+          setError("That order is no longer waiting for an answer.");
+        }
+      }
+    } catch {
+      // the connection dropped mid-reply; handled below
+    }
+
+    setBusy(false);
+    if (!finished) {
+      setMessages((old) =>
+        old.filter((m) => m.text !== "" || m.from !== "agent"),
+      );
+      setError((old) => old ?? "Something went wrong. Please try again.");
+      return;
+    }
     setTurns((count) => count + 1); // the agent may have changed an order
   };
 
@@ -98,15 +133,17 @@ const Chat = ({ onLogout }: Props) => {
               Ask about an order, a store policy, or cancelling an order.
             </p>
           )}
-          {messages.map((message, index) => (
-            <div key={index} className={`message ${message.from}`}>
-              {message.from === "agent" ? (
-                <Markdown>{message.text}</Markdown>
-              ) : (
-                message.text
-              )}
-            </div>
-          ))}
+          {messages.map((message, index) =>
+            message.text === "" ? null : (
+              <div key={index} className={`message ${message.from}`}>
+                {message.from === "agent" ? (
+                  <Markdown>{message.text}</Markdown>
+                ) : (
+                  message.text
+                )}
+              </div>
+            ),
+          )}
           {pending && (
             <div className="actions">
               <button
@@ -123,7 +160,9 @@ const Chat = ({ onLogout }: Props) => {
               </button>
             </div>
           )}
-          {busy && <p className="hint">Agent is replying…</p>}
+          {busy && messages.at(-1)?.text === "" && (
+            <p className="hint">Agent is replying…</p>
+          )}
           {error && <p className="error">{error}</p>}
           <div ref={endRef} />
         </section>

@@ -51,6 +51,16 @@ When the agent wants to cancel an order, the response also has a `pending_action
 
 Send exactly one of `message` or `confirm`. `confirm` needs a `conversation_id`, and gets a 409 if nothing is waiting.
 
+`POST /chat/stream` takes the same body and streams the reply as Server-Sent Events, which the web app uses:
+
+| Event | Data |
+| --- | --- |
+| `token` | A piece of the model's reply text, as it is written |
+| `done` | The full `/chat` response (`reply`, `conversation_id`, `pending_action`). Its `reply` replaces the streamed text, and for a cancel it is the question written by code |
+| `error` | `confirm` was sent with nothing waiting (where `/chat` returns 409) |
+
+A missing token or an invalid body still gets a 401 or 422 before streaming starts.
+
 To create a value for `JWT_SECRET` in `.env`:
 
 | Command | Purpose |
