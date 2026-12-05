@@ -1,6 +1,6 @@
 # Architecture
 
-Current state, with login. This page is updated as the system changes.
+Current state, with login and the web app. This page is updated as the system changes.
 
 Green boxes enforce a rule in code.
 
@@ -46,6 +46,26 @@ flowchart LR
 6. `POST /chat/stream` runs the same turn and sends the reply as Server-Sent Events: `token` events with the model's text as it is written (only the agent node's text, never tool calls or tool results), then a `done` event with the same response `/chat` returns. Both routes share `start_turn` and `finish_turn` in `app/chat.py`, so the confirmation rules cannot differ between them. The web app uses the stream; the evals use `/chat`'s `run_turn`.
 7. `/chat` can also return a `pending_action` when the agent wants to cancel an order (see below). The client answers it with `confirm: true` or `confirm: false` instead of a message.
 8. Each real cancel adds a row to the append-only `order_events` log (order, customer, action, actor `api` or `agent`, time) in the same transaction as the status change, so neither is saved without the other.
+
+## Web app
+
+```mermaid
+flowchart LR
+    browser(["Browser<br/>localhost:5173"])
+    vite["Vite dev server<br/>React app"]
+    api["FastAPI<br/>127.0.0.1:8000"]
+
+    browser -- "page" --> vite
+    browser -- "/api/... + session cookie" --> vite
+    vite -- "proxy, /api removed" --> api
+```
+
+1. `frontend/` is a React and TypeScript app built with Vite. Its main components are `Login`, `Chat` and the `Orders` panel beside the chat.
+2. In development, Vite forwards every `/api/...` request to FastAPI with the `/api` prefix removed. The browser only ever talks to one origin, so there is no CORS setup and the session cookie is sent automatically.
+3. The API client is typed from FastAPI's OpenAPI schema (`pnpm api:types` writes `src/api/schema.d.ts`), so a field the backend renames or removes fails the TypeScript build. CI also fails if the committed types no longer match the backend.
+4. On load the app calls `GET /auth/me`; logging in calls `POST /auth/session`. The app never sees the token.
+5. Each chat turn calls `POST /chat/stream` and reads the Server-Sent Events with `fetch`: `token` events are appended to the agent's bubble, and the `done` event replaces it with the final reply and shows Confirm and Keep if a cancel is waiting. Agent replies are rendered as Markdown with `react-markdown`, which does not render raw HTML.
+6. After every turn the Orders panel reloads `GET /orders`, so a cancel made through the agent shows up as a database change.
 
 ## Inside the agent loop
 

@@ -5,6 +5,8 @@
 
 An AI customer support agent for an online store, with a React web app, built eval-first: every change was measured before and after, and each one has a [run note](docs/agent-runs/) explaining why.
 
+![Asking about recent orders, then cancelling order 1046 with the Confirm button while the My orders panel updates](docs/demo.gif)
+
 ## What the agent does
 
 - **Order questions:** "Where is my order 1043?" or "What did I order recently?", answered from the logged-in customer's own orders and never anyone else's.

@@ -1,6 +1,6 @@
 # Commands
 
-Run these from the project root.
+Run these from the project root, except the web app commands, which run in `frontend/`.
 
 ## First-time setup
 
@@ -20,6 +20,18 @@ Run these from the project root.
 | --- | --- |
 | `uv run fastapi dev app/main.py` | Start the API with auto-reload on http://127.0.0.1:8000 |
 | `uv run python -W ignore -m app.agent "Where is my order 1043?" 1001` | Ask the agent one question as customer 1001. Leave off the ID to act as a user who is not logged in |
+
+## Web app
+
+Run these in `frontend/`, with the API running. Needs Node.js and pnpm.
+
+| Command | Purpose |
+| --- | --- |
+| `pnpm install` | Install the exact package versions from `pnpm-lock.yaml` |
+| `pnpm dev` | Start the web app on http://localhost:5173. Requests to `/api/...` are forwarded to the API on port 8000, so the page and the API share one origin (no CORS, and the login cookie just works) |
+| `pnpm api:types` | Regenerate `src/api/schema.d.ts` from the running API's OpenAPI schema. Run it after any change to a route or response model, and commit the result |
+| `pnpm lint` | Check the code with ESLint |
+| `pnpm build` | Type-check with TypeScript and build the production files into `dist/` |
 
 Useful pages while the API is running:
 
@@ -83,6 +95,8 @@ To create a value for `JWT_SECRET` in `.env`:
 | `uv run pytest -v` | Run the API tests. Needs the database running and seeded. Makes no model calls |
 
 The same tests run in GitHub Actions on every code change, using `.github/workflows/tests.yml`.
+
+The web app's lint and build run in GitHub Actions too, using `.github/workflows/frontend.yml`, together with a check that `src/api/schema.d.ts` still matches the backend. If that check fails, run `pnpm api:types` and commit the file.
 
 ## Evals
 
