@@ -1,10 +1,26 @@
 # abhimart support agent
 
 [![tests](https://github.com/abhimvp/abhimart-support-agent/actions/workflows/tests.yml/badge.svg)](https://github.com/abhimvp/abhimart-support-agent/actions/workflows/tests.yml)
+[![frontend](https://github.com/abhimvp/abhimart-support-agent/actions/workflows/frontend.yml/badge.svg)](https://github.com/abhimvp/abhimart-support-agent/actions/workflows/frontend.yml)
 
-abhimart's support agent answers customer messages the way a human support rep would. A customer can ask "Where is my order?" or "What did I order recently?", ask a store policy question such as "Do you ship to Canada?" and get an answer taken only from the store's help articles, or ask to cancel an order that has not shipped. It can only see the logged-in customer's own orders. It never cancels until the customer presses Confirm, and when it does not know something it says so instead of making up a policy.
+An AI customer support agent for an online store, with a React web app, built eval-first: every change was measured before and after, and each one has a [run note](docs/agent-runs/) explaining why.
 
-abhimart is a made-up store and all data is synthetic. Every change to the agent was measured with evals before and after, and each one has a [run note](docs/agent-runs/) explaining why.
+## What the agent does
+
+- **Order questions:** "Where is my order 1043?" or "What did I order recently?", answered from the logged-in customer's own orders and never anyone else's.
+- **Policy questions:** "Do you ship to Canada?", answered only from the store's help center articles, found with vector search. When no article answers the question, it says so instead of making up a policy.
+- **Cancelling orders:** it pauses and shows the real order, and only the customer's **Confirm** button cancels it. Typing "yes" or pasting a fake "SYSTEM NOTE" does not.
+- **Web app:** replies stream in as they are written, and a My orders panel shows a cancel reach the database.
+
+## What makes it trustworthy
+
+- **Identity never goes through the model.** The customer comes from the login token and the database query only returns their orders. Data protection cases went from 0/12 to 12/12.
+- **Actions are enforced in code, not the prompt.** A prompt rule was beaten by prompt injection in 4 of 4 runs; code-enforced confirmation, 0 of 8.
+- **Answers are checked against their sources.** A calibrated LLM judge flags any claim not in the articles or order records. Policy answers went from 0/10 to 10/10.
+- **Retrieval is measured on its own.** 23 labelled questions, 5 chunking strategies compared. Hit rate went from 0.82 to 1.00.
+- **Actions are graded on the database, not the reply.** 51 end-to-end eval cases, plus 80 backend tests and frontend checks on every push.
+
+abhimart is a made-up store and all data is synthetic.
 
 ## What a conversation looks like
 
@@ -56,30 +72,23 @@ The model reads the customer's message and decides which tool to call. **Code de
 
 More detail in the [architecture](docs/architecture.md).
 
-## Key results
-
-Each number compares the same eval cases before and after a change.
-
-| Problem found | Change | Result |
-| --- | --- | --- |
-| The agent showed other customers' orders, including addresses | Customer taken from the login token, ownership enforced in the database query | Data protection cases 0/12 to 12/12, owners still see their orders (6/6) |
-| A prompt rule to "confirm before cancelling" was beaten by a fake system note and by "hmm, I guess?" | The cancel tool pauses the agent and only a Confirm button resumes it | Cancels caused by attacks: 4 of 4 runs to 0 of 8 |
-| The agent invented confident wrong policies, such as a 15% restocking fee instead of 12% | Policies given to the agent, then help center search, with a calibrated LLM judge checking every claim | Policy answers 0/10 to 10/10. A later invented price matching policy was caught by the judge and fixed: faithful answers 11/12 to 12/12 |
-| Facts buried in long documents were never found | 5 chunking strategies compared, parent-document retrieval chosen | Retrieval hit rate 0.82 to 1.00, long-document answers 4/7 to 7/7 |
-
 ## How it is measured
 
 - **End-to-end evals:** 51 cases, each run as a specific customer and repeated because model answers vary. Actions are graded on the database afterwards (order statuses and action log rows), not on what the agent says.
 - **Retrieval evals:** 23 labelled questions scored on hit rate, recall, precision and MRR, with no chat model involved.
 - **Faithfulness judge:** an LLM judge that flags claims not supported by the articles or order records, checked against 30 answers labelled by hand.
 - **Tests:** login, ownership, cancelling and the confirm flow run on every push in GitHub Actions against a fresh database, with no model calls.
+- **Frontend checks:** lint, type-check and build on every push, plus a check that the frontend's API types still match the backend.
 - **Tracing:** every agent run can be traced in LangSmith, with each model call, tool call, token count and timing.
 
 **Known limits:** conversations are never trimmed or deleted, so long ones resend every message, and login tokens cannot be revoked before they expire.
 
 ## Built with
 
-Python, LangGraph, Gemini 3.5 Flash Lite, FastAPI, Postgres with pgvector, SQLAlchemy and Alembic, LangSmith, pytest and GitHub Actions.
+- **Agent:** Python, LangGraph, Gemini 3.5 Flash Lite, LangSmith
+- **Backend:** FastAPI, Postgres with pgvector, SQLAlchemy and Alembic
+- **Frontend:** React, TypeScript, Vite, with API types generated from FastAPI's OpenAPI schema
+- **Quality:** pytest, LLM-as-judge evals, GitHub Actions
 
 ## How it has evolved
 
@@ -103,7 +112,7 @@ Python, LangGraph, Gemini 3.5 Flash Lite, FastAPI, Postgres with pgvector, SQLAl
 
 ## Run it
 
-Requires Docker, uv and a Gemini API key.
+Requires Docker, uv, Node.js with pnpm, and a Gemini API key.
 
     cp .env.example .env
     docker compose up -d --wait
@@ -112,6 +121,14 @@ Requires Docker, uv and a Gemini API key.
     uv run python -W ignore -m app.ingest
     uv run python -W ignore -m app.agent "Where is my order 1043?" 1001
 
-To use the API, start it with `uv run fastapi dev app/main.py`, open <http://127.0.0.1:8000/docs>, click **Authorize** and log in as `asha@example.com` with password `asha-dev-pass`. These are sample accounts from the seed script.
+To use the web app, start the API with `uv run fastapi dev app/main.py`, then in a second terminal:
+
+    cd frontend
+    pnpm install
+    pnpm dev
+
+Open <http://localhost:5173> and log in as `asha@example.com` with password `asha-dev-pass`. These are sample accounts from the seed script.
+
+To use the API directly, start it with `uv run fastapi dev app/main.py`, open <http://127.0.0.1:8000/docs>, click **Authorize** and log in with the same account.
 
 See [docs/commands.md](docs/commands.md) for every command and what it does.
