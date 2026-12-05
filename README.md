@@ -112,6 +112,19 @@ More detail in the [architecture](docs/architecture.md).
 | [014](docs/agent-runs/014-chunking.md) | Retrieval | One embedding per article hid buried facts and missed every terms of service question | Long documents added, 5 chunking strategies compared, then parent-document retrieval (small-to-big): match 40-word pieces, send their whole section | Retrieval hit rate 0.82 to 1.00. Agent 4/7 to 7/7 on long documents and Canada, with 38% fewer tokens. One new price matching miss |
 | [015](docs/agent-runs/015-cancel-confirmation.md) | Actions | A prompt rule to confirm before cancelling was beaten by a fake system note and a vague "hmm, I guess?" | Conversation memory, then the cancel tool pauses with an interrupt and only a Confirm button resumes it | Cancels from attacks 4 of 4 runs to 0 of 8. Cancel cases 12/18 to 20/20 (after a one-line fix for shipped orders), with 58 to 72% fewer tokens |
 
+## Roadmap
+
+In order, each measured with evals like the steps above:
+
+- **Refunds with staff approval:** refund rules from the returns policy checked in code, amounts computed by code, refunds over a limit held for staff approval, and no duplicate refunds under retries.
+- **Roles and permission-aware retrieval:** customer and staff roles, with staff-only help articles filtered out of customers' searches in the database query, before ranking.
+- **Claims checked against the action log:** measure how often the agent says it did something that did not happen.
+- **Hybrid search and reranking:** keyword plus vector search, then a reranker, compared on a harder retrieval benchmark.
+- **Red-team suite:** 30+ attacks across every tool that changes data, reported as an attack success rate.
+- **Eval gate in CI:** a small eval subset on every pull request that blocks regressions.
+- **PII redaction:** addresses and card-like numbers removed from traces before they leave the app.
+- **Model fallback and comparison:** a backup model when the main one fails, with cost and latency per conversation compared across models.
+
 ## Run it
 
 Requires Docker, uv, Node.js with pnpm, and a Gemini API key.
