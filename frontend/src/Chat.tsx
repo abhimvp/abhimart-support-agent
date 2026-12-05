@@ -1,3 +1,4 @@
+import Markdown from "react-markdown";
 import { useEffect, useRef, useState, type SubmitEvent } from "react";
 import { api } from "./api/client";
 import type { components } from "./api/schema";
@@ -94,9 +95,13 @@ const Chat = ({ onLogout }: Props) => {
           </p>
         )}
         {messages.map((message, index) => (
-          <p key={index} className={`message ${message.from}`}>
-            {message.text}
-          </p>
+          <div key={index} className={`message ${message.from}`}>
+            {message.from === "agent" ? (
+              <Markdown>{message.text}</Markdown>
+            ) : (
+              message.text
+            )}
+          </div>
         ))}
         {pending && (
           <div className="actions">

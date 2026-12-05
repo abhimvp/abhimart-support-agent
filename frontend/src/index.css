@@ -109,3 +109,21 @@ button {
 .composer input {
   flex: 1;
 }
+/* Markdown inside agent bubbles: React builds the spacing, so no pre-wrap. */
+.message.agent {
+  white-space: normal;
+}
+
+.message p {
+  margin: 0;
+}
+
+.message p + p {
+  margin-top: 8px;
+}
+
+.message ul,
+.message ol {
+  margin: 4px 0;
+  padding-left: 20px;
+}
