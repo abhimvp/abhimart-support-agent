@@ -40,6 +40,17 @@ Useful pages while the API is running:
 
 `POST /chat` returns a `conversation_id`. Send it back with the next message to continue the same conversation, or leave it out to start a new one.
 
+When the agent wants to cancel an order, the response also has a `pending_action` with the order. Answer it in the same conversation with `confirm` instead of `message`:
+
+| Request body | What happens |
+| --- | --- |
+| `{"message": "Please cancel my order 1046."}` | The reply asks to confirm, with `pending_action` set |
+| `{"confirm": true, "conversation_id": "..."}` | The order is cancelled |
+| `{"confirm": false, "conversation_id": "..."}` | The order is kept |
+| `{"message": "...", "conversation_id": "..."}` while a cancel is waiting | The order is kept, then the message is answered |
+
+Send exactly one of `message` or `confirm`. `confirm` needs a `conversation_id`, and gets a 409 if nothing is waiting.
+
 To create a value for `JWT_SECRET` in `.env`:
 
 | Command | Purpose |
@@ -61,7 +72,6 @@ The same tests run in GitHub Actions on every code change, using `.github/workfl
 | `uv run python -W ignore -m evals.run` | Run all cases and print results in the terminal |
 | `uv run python -W ignore -m evals.langsmith_eval --name my-change` | Run all cases twice and save an experiment in LangSmith named after the change |
 | `uv run python -W ignore -m evals.langsmith_eval --categories policy_answers help_center_answers --repeats 1` | Quick check: only some categories, once each, to save Gemini requests |
-
 | `uv run python -W ignore -m evals.langsmith_eval --name no-memory --categories conversation_memory --no-memory` | Send each turn of a conversation case as a new conversation, to measure the agent without memory |
 | `uv run python -W ignore -m evals.retrieval_eval` | Score search alone over the stored chunks (hit rate, recall, precision, MRR at k = 1, 3, 5, and words sent). Embeds each question, no chat model. Wait a minute after ingest so both fit in the per-minute limit |
 

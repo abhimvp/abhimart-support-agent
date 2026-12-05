@@ -43,7 +43,8 @@ flowchart LR
 3. Every route passes the customer ID from the token to the order service, which finds an order only if it belongs to that customer.
 4. `/chat` remembers the conversation. Each turn is saved in Postgres by LangGraph under a key built from the customer ID in the token and a conversation ID the client sends back, so a customer can only continue their own conversations.
 5. `POST /orders/{id}/cancel` cancels an order only while it is processing. The service locks the order row, so concurrent requests cannot both cancel it or race a shipment. A repeated cancel succeeds without changing anything. A shipped order gets 409, and someone else's order gets 404.
-6. Each real cancel adds a row to the append-only `order_events` log (order, customer, action, actor `api` or `agent`, time) in the same transaction as the status change, so neither is saved without the other.
+6. `/chat` can also return a `pending_action` when the agent wants to cancel an order (see below). The client answers it with `confirm: true` or `confirm: false` instead of a message.
+7. Each real cancel adds a row to the append-only `order_events` log (order, customer, action, actor `api` or `agent`, time) in the same transaction as the status change, so neither is saved without the other.
 
 ## Inside the agent loop
 
@@ -65,6 +66,7 @@ flowchart LR
     tools -- "result" --> agent
     tools -- "lookup_order" --> service
     tools -- "search_help_center" --> knowledge
+    tools -- "cancel_order" --> service
     knowledge -- "question" --> embed
     service --> db
     knowledge -- "closest chunks" --> db
@@ -75,10 +77,43 @@ flowchart LR
 ```
 
 1. `/chat` puts the customer ID from the token into the run configuration. Evals and the terminal set the same value directly. It does not go through the model.
-2. The agent node sends a short system prompt, the conversation and two tool definitions to Gemini 3.5 Flash Lite, which replies or requests a tool.
+2. The agent node sends a short system prompt, the conversation and three tool definitions to Gemini 3.5 Flash Lite, which replies or requests a tool.
 3. `lookup_order` reads the customer ID from `ToolRuntime`, which the model cannot see or change, and the order service returns the order only if it belongs to that customer.
 4. `search_help_center` sends the question to the knowledge service, which embeds it with `gemini-embedding-001` and asks Postgres for the chunks closest in meaning, using pgvector's cosine distance. It keeps the best chunk from each of the 3 closest articles and returns that chunk's whole section.
-5. The result goes back to the agent node, and Gemini writes the reply.
+5. `cancel_order` is described in the next section.
+6. The result goes back to the agent node, and Gemini writes the reply.
+
+## Cancelling through chat
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant API as /chat (run_turn)
+    participant G as Agent graph
+    participant T as cancel_order
+    participant S as Order service
+
+    C->>API: "Please cancel order 1046"
+    API->>G: invoke
+    G->>T: cancel_order(1046)
+    T->>S: look up order (customer from token)
+    T-->>G: interrupt(order details)
+    G-->>API: paused, state saved in Postgres
+    API-->>C: question written by code + pending_action
+    C->>API: confirm: true
+    API->>G: resume with True
+    G->>T: tool runs again from the top
+    T->>S: look up again, then cancel (row lock + order_events row)
+    T-->>G: "Order 1046 has been cancelled."
+    G-->>API: Gemini relays the result
+    API-->>C: reply
+```
+
+1. `cancel_order` looks the order up first. If it is not the customer's, already cancelled or already shipped, it returns at once with "Nothing was changed" and nothing pauses.
+2. For a processing order it calls LangGraph's `interrupt()` with the order details. The graph stops, the checkpointer saves its state, and `run_turn` in `app/chat.py` turns the interrupt into a `pending_action` plus a fixed question: "Cancel order 1046 (2 x Ridge Trail Backpack, total $118.00)? This cannot be undone. Choose Confirm to cancel it or Keep to keep it." The model does not write this text.
+3. `confirm: true` resumes the graph with `True`. The tool node runs again from the top, so the order is checked again before the service cancels it. `confirm: false` resumes with `False`, and the tool returns that the customer kept the order.
+4. A typed message while a cancel is waiting first resumes with `False`, so the order is kept, and then the message is answered normally. Text can never confirm a cancel, however it is worded.
+5. `confirm` with nothing waiting gets a 409.
 
 ## Knowledge ingestion
 
