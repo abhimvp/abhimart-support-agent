@@ -1,4 +1,5 @@
 import { useState } from "react";
+import Chat from "./Chat";
 import Login from "./Login";
 import { setToken } from "./api/client";
 
@@ -17,12 +18,7 @@ const App = () => {
 
   if (!loggedIn) return <Login onLogin={handleLogin} />;
 
-  return (
-    <main className="app">
-      <p>You are logged in.</p>
-      <button onClick={handleLogout}>Log out</button>
-    </main>
-  );
+  return <Chat onLogout={handleLogout} />;
 };
 
 export default App;
