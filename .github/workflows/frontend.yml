@@ -1,0 +1,53 @@
+name: frontend
+
+on:
+    push:
+        branches: [main]
+        paths: ["frontend/**", "app/**", ".github/workflows/frontend.yml"]
+    pull_request:
+        paths: ["frontend/**", "app/**", ".github/workflows/frontend.yml"]
+
+jobs:
+    lint-build-types:
+        runs-on: ubuntu-latest
+
+        # Importing the app reads these settings, but nothing connects to them.
+        env:
+            DATABASE_URL: postgresql+psycopg://unused:unused@localhost:5432/unused
+            GEMINI_API_KEY: not-used-by-this-job
+            JWT_SECRET: not-used-by-this-job
+            LANGSMITH_TRACING: "false"
+
+        steps:
+            - uses: actions/checkout@v7
+
+            - uses: pnpm/action-setup@v6.1.1
+              with:
+                  package_json_file: frontend/package.json
+
+            - uses: actions/setup-node@v7.2.0
+              with:
+                  node-version: 24
+                  cache: pnpm
+                  cache-dependency-path: frontend/pnpm-lock.yaml
+
+            - name: Install
+              working-directory: frontend
+              run: pnpm install --frozen-lockfile
+
+            - name: Lint
+              working-directory: frontend
+              run: pnpm lint
+
+            - name: Type-check and build
+              working-directory: frontend
+              run: pnpm build
+
+            - uses: astral-sh/setup-uv@v10.4.2
+
+            - name: API types match the backend
+              run: |
+                  uv sync --locked
+                  uv run python -c "import json; from app.main import app; print(json.dumps(app.openapi()))" > openapi.json
+                  pnpm --dir frontend exec openapi-typescript ../openapi.json -o src/api/schema.d.ts
+                  git diff --exit-code frontend/src/api/schema.d.ts
