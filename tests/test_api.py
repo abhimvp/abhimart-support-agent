@@ -50,6 +50,7 @@ def test_orders_are_listed_newest_first(client, asha):
     [
         ("get", "/orders/1043"),
         ("get", "/orders"),
+        ("get", "/auth/me"),
         ("post", "/chat"),
         ("post", "/chat/stream"),
         ("post", "/orders/1046/cancel"),

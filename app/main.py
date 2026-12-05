@@ -3,13 +3,18 @@ from typing import Annotated
 from collections.abc import Iterator
 from uuid import uuid4
 
-from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi import Depends, FastAPI, HTTPException, Response, status
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from sqlalchemy import text, select
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 from fastapi.security import OAuth2PasswordRequestForm
-from app.auth import CurrentCustomer, create_access_token, verify_password
+from app.auth import (
+    SESSION_COOKIE,
+    CurrentCustomer,
+    create_access_token,
+    verify_password,
+)
 from app.models import Customer, Order
 from app.db import engine, get_session
 from app.order_service import (
@@ -19,7 +24,15 @@ from app.order_service import (
     get_customer_order,
     list_customer_orders,
 )
-from app.schemas import ChatRequest, ChatResponse, OrderRead, Token
+from app.config import settings
+from app.schemas import (
+    ChatRequest,
+    ChatResponse,
+    CustomerRead,
+    LoginRequest,
+    OrderRead,
+    Token,
+)
 from app.agent import build_graph
 from app.chat import NothingToConfirm, run_turn, stream_turn
 from app.memory import postgres_checkpointer
@@ -135,17 +148,69 @@ def chat_stream(
         )
 
 
-@app.post("/auth/login", response_model=Token)
-def login(
-    form: Annotated[OAuth2PasswordRequestForm, Depends()],
-    session: Annotated[Session, Depends(get_session)],
-) -> Token:
-    customer = session.scalar(select(Customer).where(Customer.email == form.username))
+def authenticate(session: Session, email: str, password: str) -> Customer:
+    """The customer, or the same 401 for a wrong password and an unknown email."""
+    customer = session.scalar(select(Customer).where(Customer.email == email))
     hashed = customer.password_hash if customer else None
-    if not verify_password(form.password, hashed):
+    if not verify_password(password, hashed):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect email or password",
             headers={"WWW-Authenticate": "Bearer"},
         )
+    return customer
+
+
+@app.post("/auth/login", response_model=Token)
+def login(
+    form: Annotated[OAuth2PasswordRequestForm, Depends()],
+    session: Annotated[Session, Depends(get_session)],
+) -> Token:
+    """For API clients and /docs: returns the token itself."""
+    customer = authenticate(session, form.username, form.password)
     return Token(access_token=create_access_token(customer.id), token_type="bearer")
+
+
+# Same flags when setting and deleting, or the browser treats them as different cookies.
+COOKIE_FLAGS = {"httponly": True, "secure": True, "samesite": "strict", "path": "/"}
+
+
+@app.post("/auth/session", response_model=CustomerRead)
+def start_session(
+    body: LoginRequest,
+    response: Response,
+    session: Annotated[Session, Depends(get_session)],
+) -> Customer:
+    """For the web app: puts the token in an httpOnly cookie that JavaScript cannot
+    read, and never returns it in the body."""
+    customer = authenticate(session, body.email, body.password)
+    response.set_cookie(
+        SESSION_COOKIE,
+        create_access_token(customer.id),
+        max_age=settings.jwt_expire_minutes * 60,
+        **COOKIE_FLAGS,
+    )
+    return customer
+
+
+@app.delete("/auth/session", status_code=status.HTTP_204_NO_CONTENT)
+def end_session(response: Response) -> None:
+    """Logs the browser out by deleting the cookie. A copied token stays valid
+    until it expires: tokens cannot be revoked yet."""
+    response.delete_cookie(SESSION_COOKIE, **COOKIE_FLAGS)
+
+
+@app.get("/auth/me", response_model=CustomerRead)
+def me(
+    customer_id: CurrentCustomer,
+    session: Annotated[Session, Depends(get_session)],
+) -> Customer:
+    """Who is logged in. The web app calls it on load to restore a session."""
+    customer = session.get(Customer, customer_id)
+    if customer is None:  # a valid token for a customer that no longer exists
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Could not validate credentials",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return customer

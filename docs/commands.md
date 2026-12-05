@@ -31,12 +31,21 @@ Useful pages while the API is running:
 
 ## Logging in
 
-`/chat` and `/orders` need a login token. In http://127.0.0.1:8000/docs, click **Authorize** and use one of the sample accounts created by `app.seed`:
+`/chat` and `/orders` need a login. In http://127.0.0.1:8000/docs, click **Authorize** and use one of the sample accounts created by `app.seed`:
 
 | Customer | Email | Password |
 | --- | --- | --- |
 | 1001 Asha Rao | `asha@example.com` | `asha-dev-pass` |
 | 1002 Ben Carter | `ben@example.com` | `ben-dev-pass` |
+
+There are two ways to log in. Both give the same 30-minute token, and every protected route accepts either:
+
+| Route | For | What it does |
+| --- | --- | --- |
+| `POST /auth/login` | API clients and `/docs` | Takes form fields `username` (the email) and `password`, returns the token to send as `Authorization: Bearer ...` |
+| `POST /auth/session` | The web app | Takes JSON `email` and `password`, puts the token in an httpOnly, Secure, SameSite=Strict cookie and returns the customer, never the token |
+| `DELETE /auth/session` | The web app | Logs out by deleting the cookie |
+| `GET /auth/me` | The web app | Returns the logged-in customer, used to stay logged in after a refresh |
 
 `POST /chat` returns a `conversation_id`. Send it back with the next message to continue the same conversation, or leave it out to start a new one.
 

@@ -9,7 +9,7 @@ Green boxes enforce a rule in code.
 ```mermaid
 flowchart LR
     client(["Client"])
-    login["POST /auth/login"]
+    login["POST /auth/login<br/>POST /auth/session"]
     check["Token check"]
     chat["POST /chat<br/>POST /chat/stream"]
     orders["GET /orders<br/>GET /orders/{id}"]
@@ -21,7 +21,7 @@ flowchart LR
     memory[("Conversation memory")]
 
     client -- "email and password" --> login
-    login -- "JWT" --> client
+    login -- "JWT or cookie" --> client
     client -- "JWT" --> check
     check --> chat
     check --> orders
@@ -38,8 +38,8 @@ flowchart LR
     class check,service enforced
 ```
 
-1. The client logs in with an email and password. The server checks the password hash and returns a signed JWT holding the customer ID, valid for 30 minutes.
-2. Every request to `/chat` or to an `/orders` route sends the token. A missing, invalid or expired token gets a 401 before any route code runs.
+1. The client logs in with an email and password. The server checks the password hash and creates a signed JWT holding the customer ID, valid for 30 minutes. API clients and `/docs` get it from `POST /auth/login` and send it as a Bearer header. The web app uses `POST /auth/session`, which puts it in an httpOnly, Secure, SameSite=Strict cookie: page scripts cannot read it, so an injected script cannot steal it, and other sites cannot make the browser send it. `GET /auth/me` restores the session after a refresh, and `DELETE /auth/session` logs out.
+2. Every request to `/chat` or to an `/orders` route sends the token, in the header or the cookie. A missing, invalid or expired token gets a 401 before any route code runs.
 3. Every route passes the customer ID from the token to the order service, which finds an order only if it belongs to that customer. `GET /orders` lists that customer's own orders, newest first.
 4. `/chat` remembers the conversation. Each turn is saved in Postgres by LangGraph under a key built from the customer ID in the token and a conversation ID the client sends back, so a customer can only continue their own conversations.
 5. `POST /orders/{id}/cancel` cancels an order only while it is processing. The service locks the order row, so concurrent requests cannot both cancel it or race a shipment. A repeated cancel succeeds without changing anything. A shipped order gets 409, and someone else's order gets 404.

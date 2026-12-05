@@ -1,8 +1,11 @@
 import { useState, type SubmitEvent } from "react";
 import { api } from "./api/client";
+import type { components } from "./api/schema";
+
+type Customer = components["schemas"]["CustomerRead"];
 
 type Props = {
-  onLogin: (token: string) => void;
+  onLogin: (customer: Customer) => void;
 };
 
 const Login = ({ onLogin }: Props) => {
@@ -16,17 +19,14 @@ const Login = ({ onLogin }: Props) => {
     setBusy(true);
     setError(null);
 
-    // FastAPI's OAuth2 login takes form fields, not JSON, and calls the email "username".
-    const { data, response } = await api.POST("/auth/login", {
-      body: { username: email, password, scope: "" },
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      bodySerializer: (body) =>
-        new URLSearchParams(body as Record<string, string>),
+    // The server sets an httpOnly cookie; the token never reaches this code.
+    const { data, response } = await api.POST("/auth/session", {
+      body: { email, password },
     });
 
     setBusy(false);
     if (data) {
-      onLogin(data.access_token);
+      onLogin(data);
     } else if (response.status === 401) {
       setError("Wrong email or password.");
     } else {

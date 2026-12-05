@@ -3,7 +3,7 @@ from typing import Annotated
 
 import jwt
 from fastapi import Depends, HTTPException, status
-from fastapi.security import OAuth2PasswordBearer
+from fastapi.security import APIKeyCookie, OAuth2PasswordBearer
 from pwdlib import PasswordHash
 
 from app.config import settings
@@ -40,11 +40,23 @@ def decode_access_token(token: str) -> int:
     return int(payload["sub"])
 
 
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/login")
+SESSION_COOKIE = "abhimart_session"
+
+# auto_error=False: a missing token is not an error yet, because the other one may be there.
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/login", auto_error=False)
+cookie_scheme = APIKeyCookie(name=SESSION_COOKIE, auto_error=False)
 
 
-def get_current_customer_id(token: Annotated[str, Depends(oauth2_scheme)]) -> int:
+def get_current_customer_id(
+    bearer: Annotated[str | None, Depends(oauth2_scheme)],
+    cookie: Annotated[str | None, Depends(cookie_scheme)],
+) -> int:
+    """The customer from the Bearer header (API clients, /docs) or the session
+    cookie (the web app)."""
+    token = bearer or cookie
     try:
+        if token is None:
+            raise jwt.InvalidTokenError("no token")
         return decode_access_token(token)
     except jwt.InvalidTokenError:
         raise HTTPException(

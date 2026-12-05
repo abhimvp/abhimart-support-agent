@@ -1,24 +1,35 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Chat from "./Chat";
 import Login from "./Login";
-import { setToken } from "./api/client";
+import { api } from "./api/client";
+import type { components } from "./api/schema";
+
+type Customer = components["schemas"]["CustomerRead"];
 
 const App = () => {
-  const [loggedIn, setLoggedIn] = useState(false);
+  // undefined: still checking the cookie; null: logged out
+  const [customer, setCustomer] = useState<Customer | null | undefined>(
+    undefined,
+  );
 
-  const handleLogin = (token: string) => {
-    setToken(token);
-    setLoggedIn(true);
+  // A refresh keeps the cookie, so ask the server who is logged in.
+  useEffect(() => {
+    const restore = async () => {
+      const { data } = await api.GET("/auth/me");
+      setCustomer(data ?? null);
+    };
+    restore();
+  }, []);
+
+  const handleLogout = async () => {
+    await api.DELETE("/auth/session");
+    setCustomer(null);
   };
 
-  const handleLogout = () => {
-    setToken(null);
-    setLoggedIn(false);
-  };
+  if (customer === undefined) return null; // avoids flashing the login form
+  if (customer === null) return <Login onLogin={setCustomer} />;
 
-  if (!loggedIn) return <Login onLogin={handleLogin} />;
-
-  return <Chat onLogout={handleLogout} />;
+  return <Chat customerName={customer.name} onLogout={handleLogout} />;
 };
 
 export default App;

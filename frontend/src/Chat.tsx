@@ -20,10 +20,11 @@ const updateLast = (old: Message[], change: (text: string) => string) => {
 };
 
 type Props = {
+  customerName: string;
   onLogout: () => void;
 };
 
-const Chat = ({ onLogout }: Props) => {
+const Chat = ({ customerName, onLogout }: Props) => {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [conversationId, setConversationId] = useState<string | null>(null);
@@ -124,6 +125,7 @@ const Chat = ({ onLogout }: Props) => {
               New conversation
             </button>
             <button onClick={onLogout}>Log out</button>
+            <span className="hint">{customerName}</span>
           </div>
         </header>
 
