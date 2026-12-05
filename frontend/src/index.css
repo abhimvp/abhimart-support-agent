@@ -127,3 +127,73 @@ button {
   margin: 4px 0;
   padding-left: 20px;
 }
+/* Chat and My orders side by side */
+.layout {
+  display: flex;
+  justify-content: center;
+  gap: 24px;
+}
+
+.layout .chat {
+  flex: 1;
+  margin: 0;
+}
+
+.orders {
+  width: 280px;
+  height: 100vh;
+  overflow-y: auto;
+  padding: 0 8px;
+  box-sizing: border-box;
+}
+
+.orders h2 {
+  font-size: 1em;
+}
+
+.orders ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.orders li {
+  padding: 8px;
+  border-radius: 8px;
+  background: rgba(127, 127, 127, 0.1);
+  font-size: 0.9em;
+}
+
+.order-head {
+  display: flex;
+  justify-content: space-between;
+}
+
+.status {
+  font-size: 0.8em;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: rgba(127, 127, 127, 0.2);
+}
+
+.status.cancelled {
+  background: rgba(192, 57, 43, 0.2);
+}
+
+.status.delivered {
+  background: rgba(22, 163, 74, 0.2);
+}
+
+@media (max-width: 800px) {
+  .layout {
+    flex-direction: column;
+  }
+
+  .orders {
+    width: auto;
+    height: auto;
+  }
+}
