@@ -1,3 +1,4 @@
+from decimal import Decimal
 from dotenv import load_dotenv
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -13,6 +14,8 @@ class Settings(BaseSettings):
     gemini_model: str = "gemini-3.5-flash-lite"
     jwt_secret: SecretStr
     jwt_expire_minutes: int = 30
+    # Refunds above this wait for staff approval; at or below it they are approved at once.
+    refund_review_threshold: Decimal = Decimal("200.00")
 
 
 settings = Settings()

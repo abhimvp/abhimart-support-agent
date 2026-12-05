@@ -5,10 +5,12 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Index,
     Numeric,
     String,
-    func,
     Text,
+    func,
+    text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -120,3 +122,40 @@ class HelpChunk(Base):
     content: Mapped[str] = mapped_column(Text)
     section: Mapped[str] = mapped_column(Text)
     embedding: Mapped[list[float]] = mapped_column(VECTOR(EMBEDDING_DIMENSIONS))
+
+
+class Refund(Base):
+    """One refund request for a whole order."""
+
+    __tablename__ = "refunds"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('approved', 'pending_review', 'rejected')",
+            name="ck_refunds_status",
+        ),
+        CheckConstraint(
+            "condition IN ('damaged', 'unopened', 'opened')",
+            name="ck_refunds_condition",
+        ),
+        # At most one approved or waiting refund per order, enforced by the database,
+        # so retries and double clicks can never refund twice. A rejected refund does
+        # not block a new request.
+        Index(
+            "uq_refunds_one_active_per_order",
+            "order_id",
+            unique=True,
+            postgresql_where=text("status IN ('approved', 'pending_review')"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    order_id: Mapped[int] = mapped_column(ForeignKey("orders.id"), index=True)
+    customer_id: Mapped[int] = mapped_column(ForeignKey("customers.id"))
+    condition: Mapped[str] = mapped_column(String(20))
+    amount: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    restocking_fee: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    status: Mapped[str] = mapped_column(String(20))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

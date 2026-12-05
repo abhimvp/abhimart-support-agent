@@ -5,7 +5,7 @@ from sqlalchemy import delete
 from sqlalchemy.orm import Session
 from app.auth import hash_password
 from app.db import SessionLocal
-from app.models import Customer, Order, OrderEvent, OrderItem, Product
+from app.models import Customer, Order, OrderEvent, OrderItem, Product, Refund
 
 ASHA_ADDRESS = "12 Lake Rd, Austin, TX"
 BEN_ADDRESS = "88 Pine St, Seattle, WA"
@@ -132,6 +132,7 @@ def seed(session: Session) -> None:
     # an order reset to "processing" with an event saying it was cancelled would be
     # inconsistent. This runs in the caller's transaction, together with the merges.
     seeded_orders = [row.id for row in rows if isinstance(row, Order)]
+    session.execute(delete(Refund).where(Refund.order_id.in_(seeded_orders)))
     session.execute(delete(OrderEvent).where(OrderEvent.order_id.in_(seeded_orders)))
     for row in rows:
         session.merge(row)
