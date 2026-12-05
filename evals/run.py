@@ -6,7 +6,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from langchain_core.messages import AIMessage, ToolMessage
-from sqlalchemy import delete, func, select
+from sqlalchemy import func, select
 
 from langgraph.checkpoint.memory import InMemorySaver
 
@@ -42,10 +42,9 @@ def tool_results(messages: list, tool_name: str) -> str:
 
 
 def reset_orders() -> None:
-    """Put every seeded order back to its starting state and clear the action log,
-    so each case starts from the same database."""
+    """Put every seeded order back to its starting state, which also clears
+    their action log, so each case starts from the same database."""
     with SessionLocal.begin() as session:
-        session.execute(delete(OrderEvent))
         seed(session)
 
 

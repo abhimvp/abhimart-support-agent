@@ -2,7 +2,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
-
+from app.seed import seed
 from app.db import engine
 from app.models import Order, OrderEvent
 from app.order_service import (
@@ -77,7 +77,11 @@ def test_cancel_records_one_event(session):
     cancel_customer_order(session, ASHA_PROCESSING, ASHA, "agent")
     session.flush()
     [event] = events(session, ASHA_PROCESSING)
-    assert (event.action, event.actor, event.customer_id) == ("cancelled", "agent", ASHA)
+    assert (event.action, event.actor, event.customer_id) == (
+        "cancelled",
+        "agent",
+        ASHA,
+    )
     assert event.created_at is not None
 
 
@@ -100,3 +104,12 @@ def test_database_rejects_an_unknown_actor(session):
     cancel_customer_order(session, ASHA_PROCESSING, ASHA, "someone")
     with pytest.raises(IntegrityError):
         session.flush()
+
+
+def test_seed_resets_orders_and_their_action_log(session):
+    cancel_customer_order(session, ASHA_PROCESSING, ASHA, "agent")
+    session.flush()
+    seed(session)
+    session.flush()
+    assert session.get(Order, ASHA_PROCESSING).status == "processing"
+    assert events(session, ASHA_PROCESSING) == []
