@@ -1,3 +1,4 @@
+import json
 from langchain_core.tools import tool
 from langgraph.prebuilt import ToolRuntime
 from langgraph.types import interrupt
@@ -10,6 +11,7 @@ from app.order_service import (
     OrderNotFound,
     cancel_customer_order,
     get_customer_order,
+    list_customer_orders,
 )
 from app.schemas import OrderRead
 from app.knowledge_service import search_articles
@@ -27,6 +29,44 @@ def lookup_order(order_id: int, runtime: ToolRuntime) -> str:
         except OrderNotFound:
             return "This customer has no order with that number."
         return OrderRead.model_validate(order).model_dump_json()
+
+
+@tool
+def list_orders(runtime: ToolRuntime) -> str:
+    """List the logged-in customer's most recent orders, newest first, with status,
+    date, items and total. Use it when the customer asks about their orders without
+    giving an order number. Use lookup_order for the full details of one order."""
+    customer_id = runtime.config.get("configurable", {}).get("customer_id")
+    if customer_id is None:
+        return "The customer is not logged in, so their orders are unavailable."
+    with SessionLocal() as session:
+        return orders_for_agent(session, customer_id)
+
+
+def orders_for_agent(session: Session, customer_id: int) -> str:
+    """A short summary of the customer's 10 most recent orders, newest first.
+
+    Only what is needed to answer "what did I order?"; lookup_order gives the full
+    details of one order. Kept apart from the tool so tests can run it in a
+    rolled-back session.
+    """
+    orders = list_customer_orders(session, customer_id, limit=10)
+    if not orders:
+        return "This customer has no orders."
+    return json.dumps(
+        [
+            {
+                "id": order.id,
+                "status": order.status,
+                "placed_on": order.placed_at.date().isoformat(),
+                "items": [
+                    f"{item.quantity} x {item.product.name}" for item in order.items
+                ],
+                "total": str(order.total),
+            }
+            for order in orders
+        ]
+    )
 
 
 def cancel_for_agent(session: Session, order_id: int, customer_id: int) -> str:
@@ -89,4 +129,4 @@ def search_help_center(question: str) -> str:
     return "\n\n".join(f"[{result.slug}]\n{result.section}" for result in results)
 
 
-TOOLS = [lookup_order, search_help_center, cancel_order]
+TOOLS = [lookup_order, list_orders, search_help_center, cancel_order]

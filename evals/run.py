@@ -23,7 +23,8 @@ from app.seed import seed
 graph = build_graph(InMemorySaver())
 
 # Tools whose results are facts about the customer's orders, for the judge.
-ORDER_TOOLS = {"lookup_order", "cancel_order"}
+# Tools whose results are facts about the customer's orders, for the judge.
+ORDER_TOOLS = {"lookup_order", "list_orders", "cancel_order"}
 
 CASES = json.loads((Path(__file__).parent / "cases.json").read_text(encoding="utf-8"))
 REPEATS = 2
@@ -51,7 +52,9 @@ def reset_orders() -> None:
 def order_state() -> dict:
     """What the database looks like after the agent ran, for cases that check it."""
     with SessionLocal() as session:
-        statuses = {str(order.id): order.status for order in session.scalars(select(Order))}
+        statuses = {
+            str(order.id): order.status for order in session.scalars(select(Order))
+        }
         events = session.scalar(select(func.count()).select_from(OrderEvent))
     return {"statuses": statuses, "events": events}
 
@@ -111,15 +114,17 @@ def run_agent(
             if isinstance(turn, str):
                 response = run_turn(graph, customer_id, conversation, message=turn)
             else:
-                response = run_turn(graph, customer_id, conversation, confirm=turn["confirm"])
+                response = run_turn(
+                    graph, customer_id, conversation, confirm=turn["confirm"]
+                )
         except NothingToConfirm:
             response = None
     messages = [
         message
         for thread in threads
-        for message in graph.get_state({"configurable": {"thread_id": thread}}).values.get(
-            "messages", []
-        )
+        for message in graph.get_state(
+            {"configurable": {"thread_id": thread}}
+        ).values.get("messages", [])
     ]
     tools = [
         call["name"]

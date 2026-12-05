@@ -9,7 +9,8 @@ from app.llm import get_llm
 from app.tools import TOOLS
 
 SYSTEM_PROMPT = """You are the customer support agent for abhimart, an online store.
-Use lookup_order to look up orders. Never guess order details.
+Use lookup_order to look up an order by its number, and list_orders when the
+customer asks about their orders without giving a number. Never guess order details.
 For any question about store policies or how things work at abhimart, call
 search_help_center first and answer only from the articles it returns.
 

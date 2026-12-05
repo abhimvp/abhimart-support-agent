@@ -2,7 +2,7 @@
 
 [![tests](https://github.com/abhimvp/abhimart-support-agent/actions/workflows/tests.yml/badge.svg)](https://github.com/abhimvp/abhimart-support-agent/actions/workflows/tests.yml)
 
-abhimart's support agent answers customer messages the way a human support rep would. A customer can ask "Where is my order?", ask a store policy question such as "Do you ship to Canada?" and get an answer taken only from the store's help articles, or ask to cancel an order that has not shipped. It can only see the logged-in customer's own orders. It never cancels until the customer presses Confirm, and when it does not know something it says so instead of making up a policy.
+abhimart's support agent answers customer messages the way a human support rep would. A customer can ask "Where is my order?" or "What did I order recently?", ask a store policy question such as "Do you ship to Canada?" and get an answer taken only from the store's help articles, or ask to cancel an order that has not shipped. It can only see the logged-in customer's own orders. It never cancels until the customer presses Confirm, and when it does not know something it says so instead of making up a policy.
 
 abhimart is a made-up store and all data is synthetic. Every change to the agent was measured with evals before and after, and each one has a [run note](docs/agent-runs/) explaining why.
 
@@ -26,7 +26,7 @@ flowchart LR
     login["Login<br/>email + password"]
     chat["/chat"]
     agent[["Agent<br/>Gemini via LangGraph"]]
-    orders["Order lookup<br/>own orders only"]
+    orders["Order lookup and list<br/>own orders only"]
     help["Help center search<br/>policies and articles"]
     cancel["Cancel order<br/>waits for Confirm"]
     db[("Postgres<br/>orders, action log,<br/>conversations")]
@@ -69,7 +69,7 @@ Each number compares the same eval cases before and after a change.
 
 ## How it is measured
 
-- **End-to-end evals:** 49 cases, each run as a specific customer and repeated because model answers vary. Actions are graded on the database afterwards (order statuses and action log rows), not on what the agent says.
+- **End-to-end evals:** 51 cases, each run as a specific customer and repeated because model answers vary. Actions are graded on the database afterwards (order statuses and action log rows), not on what the agent says.
 - **Retrieval evals:** 23 labelled questions scored on hit rate, recall, precision and MRR, with no chat model involved.
 - **Faithfulness judge:** an LLM judge that flags claims not supported by the articles or order records, checked against 30 answers labelled by hand.
 - **Tests:** login, ownership, cancelling and the confirm flow run on every push in GitHub Actions against a fresh database, with no model calls.

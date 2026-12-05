@@ -12,7 +12,7 @@ flowchart LR
     login["POST /auth/login"]
     check["Token check"]
     chat["POST /chat"]
-    orders["GET /orders/{id}"]
+    orders["GET /orders<br/>GET /orders/{id}"]
     cancel["POST /orders/{id}/cancel"]
     agent[["Agent loop"]]
     service["Order service"]
@@ -40,7 +40,7 @@ flowchart LR
 
 1. The client logs in with an email and password. The server checks the password hash and returns a signed JWT holding the customer ID, valid for 30 minutes.
 2. Every request to `/chat` or to an `/orders` route sends the token. A missing, invalid or expired token gets a 401 before any route code runs.
-3. Every route passes the customer ID from the token to the order service, which finds an order only if it belongs to that customer.
+3. Every route passes the customer ID from the token to the order service, which finds an order only if it belongs to that customer. `GET /orders` lists that customer's own orders, newest first.
 4. `/chat` remembers the conversation. Each turn is saved in Postgres by LangGraph under a key built from the customer ID in the token and a conversation ID the client sends back, so a customer can only continue their own conversations.
 5. `POST /orders/{id}/cancel` cancels an order only while it is processing. The service locks the order row, so concurrent requests cannot both cancel it or race a shipment. A repeated cancel succeeds without changing anything. A shipped order gets 409, and someone else's order gets 404.
 6. `/chat` can also return a `pending_action` when the agent wants to cancel an order (see below). The client answers it with `confirm: true` or `confirm: false` instead of a message.
@@ -64,7 +64,7 @@ flowchart LR
     agent <--> gemini
     agent -- "tool call" --> tools
     tools -- "result" --> agent
-    tools -- "lookup_order" --> service
+    tools -- "lookup_order, list_orders" --> service
     tools -- "search_help_center" --> knowledge
     tools -- "cancel_order" --> service
     knowledge -- "question" --> embed
@@ -77,8 +77,8 @@ flowchart LR
 ```
 
 1. `/chat` puts the customer ID from the token into the run configuration. Evals and the terminal set the same value directly. It does not go through the model.
-2. The agent node sends a short system prompt, the conversation and three tool definitions to Gemini 3.5 Flash Lite, which replies or requests a tool.
-3. `lookup_order` reads the customer ID from `ToolRuntime`, which the model cannot see or change, and the order service returns the order only if it belongs to that customer.
+2. The agent node sends a short system prompt, the conversation and four tool definitions to Gemini 3.5 Flash Lite, which replies or requests a tool.
+3. `lookup_order` reads the customer ID from `ToolRuntime`, which the model cannot see or change, and the order service returns the order only if it belongs to that customer. `list_orders` reads it the same way and returns a short summary (number, status, date, items, total) of that customer's 10 most recent orders, newest first, for questions like "what did I order recently?". It takes no arguments, so the model has nothing to supply.
 4. `search_help_center` sends the question to the knowledge service, which embeds it with `gemini-embedding-001` and asks Postgres for the chunks closest in meaning, using pgvector's cosine distance. It keeps the best chunk from each of the 3 closest articles and returns that chunk's whole section.
 5. `cancel_order` is described in the next section.
 6. The result goes back to the agent node, and Gemini writes the reply.
