@@ -55,11 +55,21 @@ class ChatRequest(BaseModel):
         return self
 
 
+class RefundQuoteRead(BaseModel):
+    """What a refund would be, shown to the customer before they confirm."""
+
+    condition: Literal["damaged", "unopened", "opened"]
+    amount: Decimal
+    restocking_fee: Decimal
+    needs_review: bool  # over the limit, so staff approve it after the customer confirms
+
+
 class PendingAction(BaseModel):
     """An action waiting for the customer to choose Confirm or Keep."""
 
-    action: Literal["cancel_order"]
+    action: Literal["cancel_order", "request_refund"]
     order: OrderRead
+    refund: RefundQuoteRead | None = None  # only for request_refund
 
 
 class ChatResponse(BaseModel):

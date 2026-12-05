@@ -115,6 +115,9 @@ const Chat = ({ customerName, onLogout }: Props) => {
     setError(null);
   };
 
+  // "Keep" fits a cancel; a refund the customer does not want is "Not now".
+  const declineLabel = pending?.action === "cancel_order" ? "Keep" : "Not now";
+
   return (
     <div className="layout">
       <main className="chat">
@@ -155,10 +158,10 @@ const Chat = ({ customerName, onLogout }: Props) => {
                 Confirm
               </button>
               <button
-                onClick={() => send({ confirm: false }, "Keep")}
+                onClick={() => send({ confirm: false }, declineLabel)}
                 disabled={busy}
               >
-                Keep
+                {declineLabel}
               </button>
             </div>
           )}

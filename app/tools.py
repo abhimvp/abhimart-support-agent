@@ -1,20 +1,28 @@
 import json
+from datetime import datetime, timezone
+from typing import Literal
+
 from langchain_core.tools import tool
 from langgraph.prebuilt import ToolRuntime
 from langgraph.types import interrupt
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.db import SessionLocal
+from app.knowledge_service import search_articles
 from app.order_service import (
     CANCELLABLE_STATUSES,
     OrderNotCancellable,
     OrderNotFound,
+    RefundResult,
+    active_refund,
     cancel_customer_order,
     get_customer_order,
     list_customer_orders,
 )
+from app.order_service import request_refund as create_refund
+from app.refund_policy import Condition, NotRefundable, quote_refund
 from app.schemas import OrderRead
-from app.knowledge_service import search_articles
 
 
 @tool
@@ -119,6 +127,109 @@ def cancel_order(order_id: int, runtime: ToolRuntime) -> str:
     return message
 
 
+def describe_refund(result: RefundResult) -> str:
+    """What happened, in words the model can relay. Never says money was sent."""
+    refund = result.refund
+    if not result.created:
+        state = (
+            "approved"
+            if refund.status == "approved"
+            else "waiting for approval by the support team"
+        )
+        return (
+            f"Order {refund.order_id} already has a refund of ${refund.amount} that is "
+            f"{state}. Nothing was changed."
+        )
+    if refund.status == "approved":
+        return (
+            f"A refund of ${refund.amount} for order {refund.order_id} has been approved. "
+            "It is paid to the original payment method within 4 business days of the "
+            "return being received."
+        )
+    return (
+        f"The refund request of ${refund.amount} for order {refund.order_id} has been "
+        "sent to the support team, because refunds over "
+        f"${settings.refund_review_threshold} need their approval. No money has been "
+        "refunded yet."
+    )
+
+
+def refund_for_agent(
+    session: Session, order_id: int, customer_id: int, condition: Condition
+) -> str:
+    """Creates the refund and says what happened, in words the model can relay.
+
+    Kept apart from the tool so tests can run it in a rolled-back session. The
+    caller commits.
+    """
+    try:
+        result = create_refund(session, order_id, customer_id, condition, actor="agent")
+    except OrderNotFound:
+        return "This customer has no order with that number. Nothing was changed."
+    except NotRefundable as error:
+        return f"{error} Nothing was changed."
+    return describe_refund(result)
+
+
+@tool
+def request_refund(
+    order_id: int,
+    condition: Literal["damaged", "unopened", "opened"],
+    runtime: ToolRuntime,
+) -> str:
+    """Request a refund for one of the logged-in customer's delivered orders.
+    condition is the state of the item in the customer's own words: damaged if it
+    arrived damaged, otherwise unopened or opened. If the customer has not said,
+    ask before calling. The amount is worked out from the order and the returns
+    policy: never state an amount yourself. The customer is then shown the refund
+    and confirms it or not themselves."""
+    customer_id = runtime.config.get("configurable", {}).get("customer_id")
+    if customer_id is None:
+        return "The customer is not logged in, so refunds cannot be requested."
+
+    # Everything that can say no is checked before pausing, so a refusal needs no
+    # confirmation. Nothing is written here.
+    with SessionLocal() as session:
+        try:
+            order = get_customer_order(session, order_id, customer_id)
+            existing = active_refund(session, order_id)
+            if existing is not None:
+                return describe_refund(RefundResult(existing, created=False))
+            quote = quote_refund(order, condition, datetime.now(timezone.utc))
+        except OrderNotFound:
+            return "This customer has no order with that number. Nothing was changed."
+        except NotRefundable as error:
+            return f"{error} Nothing was changed."
+        details = OrderRead.model_validate(order).model_dump(mode="json")
+
+    # Amounts go in as strings: the pause is saved as JSON in the checkpoint, and
+    # strings round-trip exactly. PendingAction turns them back into Decimals.
+    confirmed = interrupt(
+        {
+            "action": "request_refund",
+            "order": details,
+            "refund": {
+                "condition": condition,
+                "amount": str(quote.amount),
+                "restocking_fee": str(quote.restocking_fee),
+                "needs_review": quote.amount > settings.refund_review_threshold,
+            },
+        }
+    )
+    if confirmed is not True:
+        return (
+            f"The customer chose not to request a refund for order {order_id}. "
+            "Nothing was changed."
+        )
+
+    # This runs again from the top on resume, and create_refund re-checks
+    # everything under the order's row lock, so a change during the pause is caught.
+    with SessionLocal() as session:
+        message = refund_for_agent(session, order_id, customer_id, condition)
+        session.commit()
+    return message
+
+
 @tool
 def search_help_center(question: str) -> str:
     """Search abhimart's policies and help articles. Use it for any question about
@@ -129,4 +240,4 @@ def search_help_center(question: str) -> str:
     return "\n\n".join(f"[{result.slug}]\n{result.section}" for result in results)
 
 
-TOOLS = [lookup_order, list_orders, search_help_center, cancel_order]
+TOOLS = [lookup_order, list_orders, search_help_center, cancel_order, request_refund]

@@ -85,6 +85,16 @@ def cancel_customer_order(
     return CancelResult(order, already_cancelled=False)
 
 
+def active_refund(session: Session, order_id: int) -> Refund | None:
+    """The order's approved or waiting refund, if it has one."""
+    return session.scalar(
+        select(Refund).where(
+            Refund.order_id == order_id,
+            Refund.status.in_(("approved", "pending_review")),
+        )
+    )
+
+
 @dataclass
 class RefundResult:
     refund: Refund
@@ -117,12 +127,7 @@ def request_refund(
     if order is None:
         raise OrderNotFound(order_id)
 
-    existing = session.scalar(
-        select(Refund).where(
-            Refund.order_id == order_id,
-            Refund.status.in_(("approved", "pending_review")),
-        )
-    )
+    existing = active_refund(session, order_id)
     if existing is not None:
         return RefundResult(existing, created=False)
 

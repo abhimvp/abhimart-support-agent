@@ -11,17 +11,38 @@ from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import Command
 
 from app.agent import RECURSION_LIMIT
+from app.config import settings
 from app.memory import thread_id_for
-from app.schemas import ChatResponse, OrderRead, PendingAction
+from app.schemas import ChatResponse, PendingAction
 
 
 class NothingToConfirm(Exception):
     """The customer answered Confirm or Keep, but no action is waiting."""
 
 
-def confirmation_question(order: OrderRead) -> str:
-    """Written by code, not the model, so the customer always sees the real order."""
+def confirmation_question(pending: PendingAction) -> str:
+    """Written by code, not the model, so the customer always sees the real order
+    and the real amount."""
+    order = pending.order
     items = ", ".join(f"{item.quantity} x {item.product.name}" for item in order.items)
+    if pending.action == "request_refund" and pending.refund is not None:
+        refund = pending.refund
+        fee = (
+            f", after a ${refund.restocking_fee} restocking fee"
+            if refund.restocking_fee > 0
+            else ""
+        )
+        review = (
+            f" Refunds over ${settings.refund_review_threshold} are approved by our"
+            " support team after you confirm."
+            if refund.needs_review
+            else ""
+        )
+        return (
+            f"Request a refund of ${refund.amount} for order {order.id} "
+            f"({items}, {refund.condition}{fee})?{review} "
+            "Choose Confirm to request it or Not now to leave it."
+        )
     return (
         f"Cancel order {order.id} ({items}, total ${order.total})? "
         "This cannot be undone. Choose Confirm to cancel it or Keep to keep it."
@@ -65,12 +86,11 @@ def finish_turn(
     is waiting, otherwise the model's last message."""
     state = graph.get_state(config)
     if state.interrupts:
-        value = state.interrupts[0].value
-        order = OrderRead.model_validate(value["order"])
+        pending = PendingAction.model_validate(state.interrupts[0].value)
         return ChatResponse(
-            reply=confirmation_question(order),
+            reply=confirmation_question(pending),
             conversation_id=conversation_id,
-            pending_action=PendingAction(action=value["action"], order=order),
+            pending_action=pending,
         )
     return ChatResponse(
         reply=state.values["messages"][-1].text, conversation_id=conversation_id

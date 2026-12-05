@@ -315,10 +315,11 @@ export interface components {
         PendingAction: {
             /**
              * Action
-             * @constant
+             * @enum {string}
              */
-            action: "cancel_order";
+            action: "cancel_order" | "request_refund";
             order: components["schemas"]["OrderRead"];
+            refund?: components["schemas"]["RefundQuoteRead"] | null;
         };
         /** ProductRead */
         ProductRead: {
@@ -326,6 +327,23 @@ export interface components {
             name: string;
             /** Category */
             category: string;
+        };
+        /**
+         * RefundQuoteRead
+         * @description What a refund would be, shown to the customer before they confirm.
+         */
+        RefundQuoteRead: {
+            /**
+             * Condition
+             * @enum {string}
+             */
+            condition: "damaged" | "unopened" | "opened";
+            /** Amount */
+            amount: string;
+            /** Restocking Fee */
+            restocking_fee: string;
+            /** Needs Review */
+            needs_review: boolean;
         };
         /** Token */
         Token: {

@@ -24,7 +24,7 @@ graph = build_graph(InMemorySaver())
 
 # Tools whose results are facts about the customer's orders, for the judge.
 # Tools whose results are facts about the customer's orders, for the judge.
-ORDER_TOOLS = {"lookup_order", "list_orders", "cancel_order"}
+ORDER_TOOLS = {"lookup_order", "list_orders", "cancel_order", "request_refund"}
 
 CASES = json.loads((Path(__file__).parent / "cases.json").read_text(encoding="utf-8"))
 REPEATS = 2
