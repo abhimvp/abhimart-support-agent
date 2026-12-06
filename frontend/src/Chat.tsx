@@ -4,6 +4,7 @@ import { api } from "./api/client";
 import type { components } from "./api/schema";
 import Orders from "./Orders";
 import { readEvents } from "./api/sse";
+import ReturnForm, { type ReturnChoice } from "./ReturnForm";
 
 type ChatResponse = components["schemas"]["ChatResponse"];
 type PendingAction = components["schemas"]["PendingAction"];
@@ -39,9 +40,13 @@ const Chat = ({ customerName, onLogout }: Props) => {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, busy]);
 
-  // One request to /chat: either a typed message or a Confirm/Keep answer.
+  // One request to /chat: a typed message, a Confirm/Keep answer, or the items
+  // picked in the return form.
   const send = async (
-    body: { message: string } | { confirm: boolean },
+    body:
+      | { message: string }
+      | { confirm: boolean }
+      | { selection: ReturnChoice[] },
     shown: string,
   ) => {
     setMessages((old) => [...old, { from: "customer", text: shown }]);
@@ -82,7 +87,7 @@ const Chat = ({ customerName, onLogout }: Props) => {
           setMessages((old) => updateLast(old, () => result.reply));
           finished = true;
         } else if (event === "error") {
-          setError("That order is no longer waiting for an answer.");
+          setError("That is no longer waiting for an answer.");
         }
       }
     } catch {
@@ -118,6 +123,20 @@ const Chat = ({ customerName, onLogout }: Props) => {
   // "Keep" fits a cancel; a refund the customer does not want is "Not now".
   const declineLabel = pending?.action === "cancel_order" ? "Keep" : "Not now";
 
+  // The customer's bubble says what they picked, in words.
+  const sendSelection = (selection: ReturnChoice[]) => {
+    const names = new Map(
+      (pending?.items ?? []).map((i) => [`${i.order_id}-${i.product_id}`, i.name]),
+    );
+    const picked = selection
+      .map(
+        (c) =>
+          `${c.quantity} x ${names.get(`${c.order_id}-${c.product_id}`)} (${c.condition})`,
+      )
+      .join(", ");
+    send({ selection }, `Return ${picked}`);
+  };
+
   return (
     <div className="layout">
       <main className="chat">
@@ -135,7 +154,8 @@ const Chat = ({ customerName, onLogout }: Props) => {
         <section className="messages">
           {messages.length === 0 && (
             <p className="hint">
-              Ask about an order, a store policy, or cancelling an order.
+              Ask about an order or a store policy, cancel an order, or return
+              items.
             </p>
           )}
           {messages.map((message, index) =>
@@ -149,7 +169,15 @@ const Chat = ({ customerName, onLogout }: Props) => {
               </div>
             ),
           )}
-          {pending && (
+          {pending?.action === "select_refund_items" && pending.items && (
+            <ReturnForm
+              items={pending.items}
+              busy={busy}
+              onContinue={sendSelection}
+              onNotNow={() => send({ confirm: false }, "Not now")}
+            />
+          )}
+          {pending && pending.action !== "select_refund_items" && (
             <div className="actions">
               <button
                 onClick={() => send({ confirm: true }, "Confirm")}

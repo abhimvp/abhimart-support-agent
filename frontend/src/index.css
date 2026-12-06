@@ -197,3 +197,39 @@ button {
     height: auto;
   }
 }
+/* Return form: one card per item; details appear once it is ticked. */
+.return-form {
+  gap: 8px;
+  align-self: stretch;
+}
+
+.return-item {
+  border: 1px solid rgba(127, 127, 127, 0.3);
+  border-radius: 8px;
+  padding: 8px 12px;
+}
+
+.return-item.picked {
+  border-color: #2563eb;
+}
+
+.return-item p {
+  margin: 4px 0 0 28px;
+}
+
+.return-form label.return-pick {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.return-details {
+  display: flex;
+  gap: 16px;
+  margin: 8px 0 0 28px;
+}
+
+.return-details select {
+  font: inherit;
+  padding: 6px;
+}
