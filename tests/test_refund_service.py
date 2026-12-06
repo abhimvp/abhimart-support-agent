@@ -7,6 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from app.models import OrderEvent, Refund, RefundItem
 from app.order_service import OrderNotFound, ReturnSelection, request_refund
 from app.refund_policy import NotRefundable
+from app.refund_review import decide_refund
 from app.seed import seed
 
 ASHA, BEN = 1001, 1002
@@ -130,8 +131,7 @@ def test_a_rejected_refund_does_not_block_a_new_request(db):
     first = request_refund(
         db, BEN, [pick(BEN_LAPTOP, LAPTOP_ID, condition="opened")], "agent"
     )
-    first.status = "rejected"
-    db.flush()
+    decide_refund(db, first.id, staff_id=1, approve=False, reason="Needs photos.")
     assert request_refund(
         db, BEN, [pick(BEN_LAPTOP, LAPTOP_ID, condition="damaged")], "agent"
     )

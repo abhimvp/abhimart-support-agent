@@ -4,7 +4,9 @@ from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from typing import Annotated
+
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 
 class ProductRead(BaseModel):
@@ -139,3 +141,77 @@ class CustomerRead(BaseModel):
     id: int
     name: str
     email: str
+
+
+class StaffMemberRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    email: str
+
+
+RefundStatus = Literal["approved", "pending_review", "rejected"]
+
+
+class RefundItemRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    order_id: int
+    product_id: int
+    product_name: str
+    quantity: int
+    condition: Condition
+    amount: Decimal  # after the fee
+    restocking_fee: Decimal
+
+
+class RefundRead(BaseModel):
+    """A refund as the customer sees it: the decision and its reason, but not which
+    staff member made it."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    status: RefundStatus
+    amount: Decimal  # total, after fees
+    restocking_fee: Decimal
+    created_at: datetime
+    decided_at: datetime | None
+    decision_reason: str | None
+    items: list[RefundItemRead]
+
+
+class StaffRefundRead(RefundRead):
+    """A refund as staff see it: also whose it is and who decided it."""
+
+    customer: CustomerRead
+    decider: StaffMemberRead | None  # None when the rules approved it at once
+
+
+class OrderEventRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    order_id: int
+    action: str
+    actor: str
+    staff_id: int | None
+    created_at: datetime
+
+
+class RefundReviewRead(BaseModel):
+    """Everything needed to decide a refund: the refund, the history of its orders
+    and the customer's other refunds."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    refund: StaffRefundRead
+    events: list[OrderEventRead]
+    other_refunds: list[StaffRefundRead]
+
+
+class RejectRequest(BaseModel):
+    # Shown to the customer, so it must say something.
+    reason: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=3, max_length=500)
+    ]

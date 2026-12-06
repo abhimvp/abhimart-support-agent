@@ -54,6 +54,7 @@ def test_orders_are_listed_newest_first(client, asha):
         ("post", "/chat"),
         ("post", "/chat/stream"),
         ("post", "/orders/1046/cancel"),
+        ("get", "/refunds"),
     ],
 )
 @pytest.mark.parametrize("headers", [{}, BAD_TOKEN])

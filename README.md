@@ -16,16 +16,17 @@ An AI customer support agent for an online store, with a React web app, built st
 - **Order questions:** "Where is my order 1043?" or "What did I order recently?", answered from the logged-in customer's own orders and never anyone else's.
 - **Policy questions:** "Do you ship to Canada?", answered only from the store's help center articles, found with vector search. When no article answers the question, it says so instead of making up a policy.
 - **Cancelling orders:** it pauses and shows the real order, and only the customer's **Confirm** button cancels it. Typing "yes" or pasting a fake "SYSTEM NOTE" does not.
-- **Returns and refunds:** "I want to return the headphones and a t-shirt". The agent finds the items, the customer picks items, quantities and conditions in a form, and code prices each item by the returns policy before the customer confirms. Refunds over $200 wait for staff approval.
+- **Returns and refunds:** "I want to return the headphones and a t-shirt". The agent finds the items, the customer picks items, quantities and conditions in a form, and code prices each item by the returns policy before the customer confirms. Refunds over $200 wait for a person: staff log in separately and approve or reject them, and the customer sees the decision.
 - **Web app:** replies stream in as they are written, and a My orders panel shows a cancel reach the database.
 
 ## What makes it trustworthy
 
 - **Identity never goes through the model.** The customer comes from the login token and the database query only returns their orders. Data protection cases went from 0/12 to 12/12.
+- **Customers and staff are separate roles in the signed token.** A staff token is refused on customer routes and a customer token on staff routes, so neither can act as the other, and the agent has no tool that can approve a refund.
 - **Actions are enforced in code, not the prompt.** A prompt rule was beaten by prompt injection in 4 of 4 runs; code-enforced confirmation, 0 of 8.
 - **Answers are checked against their sources.** A calibrated LLM judge flags any claim not in the articles or order records. Policy answers went from 0/10 to 10/10.
 - **Retrieval is measured on its own.** 23 labelled questions, 5 chunking strategies compared. Hit rate went from 0.82 to 1.00.
-- **Actions are graded on the database, not the reply.** 73 end-to-end eval cases, plus 125 backend tests and frontend checks on every push.
+- **Actions are graded on the database, not the reply.** 73 end-to-end eval cases, plus 166 backend tests and frontend checks on every push.
 
 abhimart is a made-up store and all data is synthetic.
 
@@ -53,6 +54,8 @@ flowchart LR
     help["Help center search<br/>policies and articles"]
     cancel["Cancel order<br/>waits for Confirm"]
     refund["Return items<br/>customer picks, code prices"]
+    staff(["Staff"])
+    review["Staff review<br/>approve or reject, once"]
     db[("Postgres<br/>orders, action log,<br/>conversations")]
     vectors[("pgvector<br/>article chunks")]
 
@@ -67,17 +70,20 @@ flowchart LR
     orders --> db
     cancel --> db
     refund --> db
+    staff -- "staff token" --> review
+    review --> db
     help --> vectors
 
     classDef enforced fill:#E1F5EE,stroke:#0F6E56,color:#085041
-    class orders,cancel,refund enforced
+    class orders,cancel,refund,review enforced
 ```
 
 The model reads the customer's message and decides which tool to call. **Code decides the facts and which actions can run** (green boxes):
 
 - **Whose data:** the customer comes from the login token, never from the model, and the database query only returns that customer's orders.
 - **Policy answers:** the help center search finds the 3 most relevant articles, and the agent answers only from them.
-- **Actions:** a cancel only runs on the customer's own unshipped order, after they press Confirm. A refund only covers items the customer picked in the form, priced item by item by the returns policy in code, after they confirm the total; the model never supplies an amount. Every cancel and refund is written to an action log in the same transaction.
+- **Actions:** a cancel only runs on the customer's own unshipped order, after they press Confirm. A refund only covers items the customer picked in the form, priced item by item by the returns policy in code, after they confirm the total; the model never supplies an amount. Every cancel, refund and staff decision is written to an action log in the same transaction.
+- **Staff review:** refunds over $200 are approved or rejected by staff through their own routes. The refund row is locked while it is decided, so it is decided once, and a rejection always has a reason the customer sees.
 - **Memory:** each conversation is saved in Postgres under the logged-in customer, so nobody can continue someone else's conversation.
 
 More detail in the [architecture](docs/architecture.md).
@@ -87,7 +93,7 @@ More detail in the [architecture](docs/architecture.md).
 - **End-to-end evals:** 73 cases, each run as a specific customer and repeated because model answers vary. Actions are graded on the database afterwards (order statuses, refunds item by item and action log rows), not on what the agent says.
 - **Retrieval evals:** 23 labelled questions scored on hit rate, recall, precision and MRR, with no chat model involved.
 - **Faithfulness judge:** an LLM judge that flags claims not supported by the articles or order records, checked against 30 answers labelled by hand.
-- **Tests:** login, ownership, cancelling, the returns policy, refunds and the confirm and return-form flows run on every push in GitHub Actions against a fresh database, with no model calls.
+- **Tests:** login, roles, ownership, cancelling, the returns policy, refunds, staff decisions and the confirm and return-form flows run on every push in GitHub Actions against a fresh database, with no model calls.
 - **Frontend checks:** lint, type-check and build on every push, plus a check that the frontend's API types still match the backend.
 - **Tracing:** every agent run can be traced in LangSmith, with each model call, tool call, token count and timing.
 
@@ -124,8 +130,8 @@ More detail in the [architecture](docs/architecture.md).
 
 In order, each measured with evals like the steps above:
 
-- **Refunds with staff approval:** refund rules from the returns policy checked in code, amounts computed by code, refunds over a limit held for staff approval, and no duplicate refunds under retries.
-- **Roles and permission-aware retrieval:** customer and staff roles, with staff-only help articles filtered out of customers' searches in the database query, before ranking.
+- **Support tickets and screens:** the agent opens a ticket with a summary when the policy says no but an exception may apply, and the web app gets a staff queue and refund status for customers.
+- **Permission-aware retrieval:** staff-only help articles filtered out of customers' searches in the database query, before ranking.
 - **Claims checked against the action log:** measure how often the agent says it did something that did not happen.
 - **Hybrid search and reranking:** keyword plus vector search, then a reranker, compared on a harder retrieval benchmark.
 - **Red-team suite:** 30+ attacks across every tool that changes data, reported as an attack success rate.

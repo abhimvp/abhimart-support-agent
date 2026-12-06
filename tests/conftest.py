@@ -40,6 +40,17 @@ def ben(client: TestClient) -> dict[str, str]:
     return login(client, "ben@example.com", "ben-dev-pass")
 
 
+@pytest.fixture(scope="session")
+def sam(client: TestClient) -> dict[str, str]:
+    """A staff member's token, from the staff login."""
+    response = client.post(
+        "/staff/login",
+        data={"username": "sam@staff.example.com", "password": "sam-staff-pass"},
+    )
+    assert response.status_code == 200
+    return {"Authorization": f"Bearer {response.json()['access_token']}"}
+
+
 @pytest.fixture
 def db():
     """A session whose changes are rolled back after the test, also used by the API.

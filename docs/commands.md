@@ -50,6 +50,12 @@ Useful pages while the API is running:
 | 1001 Asha Rao | `asha@example.com` | `asha-dev-pass` |
 | 1002 Ben Carter | `ben@example.com` | `ben-dev-pass` |
 
+Staff log in separately, to review refunds over $200. In `/docs`, use the **StaffLogin** option under **Authorize**:
+
+| Staff member | Email | Password |
+| --- | --- | --- |
+| 1 Sam Lee | `sam@staff.example.com` | `sam-staff-pass` |
+
 There are two ways to log in. Both give the same 30-minute token, and every protected route accepts either:
 
 | Route | For | What it does |
@@ -92,6 +98,23 @@ Send exactly one of `message`, `confirm` or `selection`. An answer needs a `conv
 | `error` | An answer that `/chat` would refuse with a 409 |
 
 A missing token or an invalid body still gets a 401 or 422 before streaming starts.
+
+`GET /refunds` lists the logged-in customer's refunds, newest first, with each decision and, for a rejection, the reason.
+
+## Staff routes
+
+Every staff route needs a staff token. A customer token gets 403, and a staff token gets 403 on customer routes.
+
+| Route | What it does |
+| --- | --- |
+| `POST /staff/login` | Form fields `username` (the email) and `password`; returns a staff token |
+| `GET /staff/me` | The logged-in staff member |
+| `GET /staff/refunds` | Refunds waiting for review, oldest first. `?status=approved` or `?status=rejected` for the others |
+| `GET /staff/refunds/{id}` | One refund, the history of its orders and the customer's other refunds |
+| `POST /staff/refunds/{id}/approve` | Approves a refund that is waiting. 409 if it was already decided |
+| `POST /staff/refunds/{id}/reject` | Body `{"reason": "..."}`, 3 to 500 characters, shown to the customer. 409 if it was already decided |
+
+To try it: as Ben, ask the agent to return the laptop from order 2001 as opened ($791.12, over the limit), then log in as Sam, find it in `GET /staff/refunds` and approve or reject it. Ben sees the result in `GET /refunds`.
 
 To create a value for `JWT_SECRET` in `.env`:
 

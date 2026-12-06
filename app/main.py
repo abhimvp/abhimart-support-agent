@@ -3,7 +3,7 @@ from typing import Annotated
 from collections.abc import Iterator
 from uuid import uuid4
 
-from fastapi import Depends, FastAPI, HTTPException, Response, status
+from fastapi import Depends, FastAPI, HTTPException, Query, Response, status
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from sqlalchemy import text, select
 from sqlalchemy.exc import OperationalError
@@ -12,10 +12,11 @@ from fastapi.security import OAuth2PasswordRequestForm
 from app.auth import (
     SESSION_COOKIE,
     CurrentCustomer,
+    CurrentStaff,
     create_access_token,
     verify_password,
 )
-from app.models import Customer, Order
+from app.models import Customer, Order, Refund, StaffMember
 from app.db import engine, get_session
 from app.order_service import (
     OrderNotCancellable,
@@ -24,6 +25,15 @@ from app.order_service import (
     get_customer_order,
     list_customer_orders,
 )
+from app.refund_review import (
+    RefundAlreadyDecided,
+    RefundNotFound,
+    RefundReview,
+    decide_refund,
+    get_refund_review,
+    list_customer_refunds,
+    list_refunds,
+)
 from app.config import settings
 from app.schemas import (
     ChatRequest,
@@ -31,6 +41,12 @@ from app.schemas import (
     CustomerRead,
     LoginRequest,
     OrderRead,
+    RefundRead,
+    RefundReviewRead,
+    RefundStatus,
+    RejectRequest,
+    StaffMemberRead,
+    StaffRefundRead,
     Token,
 )
 from app.agent import build_graph
@@ -105,6 +121,16 @@ def cancel_order(
     return get_customer_order(session, order_id, customer_id)
 
 
+@app.get("/refunds", response_model=list[RefundRead])
+def my_refunds(
+    customer_id: CurrentCustomer,
+    session: Annotated[Session, Depends(get_session)],
+) -> list[Refund]:
+    """The logged-in customer's refunds, newest first, with each decision and,
+    for a rejection, the reason."""
+    return list_customer_refunds(session, customer_id)
+
+
 # What to tell the customer when their answer cannot be used.
 ANSWER_ERRORS = {
     NothingToConfirm: "nothing is waiting for confirmation",
@@ -154,17 +180,20 @@ def chat_stream(
         yield ServerSentEvent(event="error", data={"detail": ANSWER_ERRORS[type(error)]})
 
 
-def authenticate(session: Session, email: str, password: str) -> Customer:
-    """The customer, or the same 401 for a wrong password and an unknown email."""
-    customer = session.scalar(select(Customer).where(Customer.email == email))
-    hashed = customer.password_hash if customer else None
+def authenticate(
+    session: Session, email: str, password: str, model: type = Customer
+) -> Customer | StaffMember:
+    """The customer (or staff member), or the same 401 for a wrong password and an
+    unknown email. Each login looks only in its own table."""
+    account = session.scalar(select(model).where(model.email == email))
+    hashed = account.password_hash if account else None
     if not verify_password(password, hashed):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect email or password",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    return customer
+    return account
 
 
 @app.post("/auth/login", response_model=Token)
@@ -220,3 +249,98 @@ def me(
             headers={"WWW-Authenticate": "Bearer"},
         )
     return customer
+
+
+# Staff routes. Every one needs a staff token; customer tokens get 403.
+
+
+@app.post("/staff/login", response_model=Token)
+def staff_login(
+    form: Annotated[OAuth2PasswordRequestForm, Depends()],
+    session: Annotated[Session, Depends(get_session)],
+) -> Token:
+    """For staff API clients and /docs (StaffLogin): returns a staff token."""
+    staff = authenticate(session, form.username, form.password, model=StaffMember)
+    return Token(
+        access_token=create_access_token(staff.id, role="staff"), token_type="bearer"
+    )
+
+
+@app.get("/staff/me", response_model=StaffMemberRead)
+def staff_me(
+    staff_id: CurrentStaff,
+    session: Annotated[Session, Depends(get_session)],
+) -> StaffMember:
+    return existing_staff(session, staff_id)
+
+
+def existing_staff(session: Session, staff_id: int) -> StaffMember:
+    staff = session.get(StaffMember, staff_id)
+    if staff is None:  # a valid token for a staff member who no longer exists
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Could not validate credentials",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    return staff
+
+
+@app.get("/staff/refunds", response_model=list[StaffRefundRead])
+def staff_refunds(
+    staff_id: CurrentStaff,
+    session: Annotated[Session, Depends(get_session)],
+    refund_status: Annotated[RefundStatus, Query(alias="status")] = "pending_review",
+) -> list[Refund]:
+    """The review queue: refunds with this status, oldest first."""
+    return list_refunds(session, refund_status)
+
+
+@app.get("/staff/refunds/{refund_id}", response_model=RefundReviewRead)
+def staff_refund(
+    refund_id: int,
+    staff_id: CurrentStaff,
+    session: Annotated[Session, Depends(get_session)],
+) -> RefundReview:
+    """One refund with what is needed to decide it: its items, the history of its
+    orders and the customer's other refunds."""
+    try:
+        return get_refund_review(session, refund_id)
+    except RefundNotFound:
+        raise HTTPException(status_code=404, detail="refund not found")
+
+
+def decide(
+    session: Session, refund_id: int, staff_id: int, approve: bool, reason: str | None
+) -> Refund:
+    existing_staff(session, staff_id)  # decided_by must name a real staff member
+    try:
+        refund = decide_refund(session, refund_id, staff_id, approve, reason)
+    except RefundNotFound:
+        raise HTTPException(status_code=404, detail="refund not found")
+    except RefundAlreadyDecided as error:
+        raise HTTPException(
+            status_code=409, detail=f"refund is already {error.status}"
+        )
+    session.commit()
+    return refund
+
+
+@app.post("/staff/refunds/{refund_id}/approve", response_model=StaffRefundRead)
+def approve_refund(
+    refund_id: int,
+    staff_id: CurrentStaff,
+    session: Annotated[Session, Depends(get_session)],
+) -> Refund:
+    """Approve a refund waiting for review. Only once: a decided refund gets 409."""
+    return decide(session, refund_id, staff_id, approve=True, reason=None)
+
+
+@app.post("/staff/refunds/{refund_id}/reject", response_model=StaffRefundRead)
+def reject_refund(
+    refund_id: int,
+    body: RejectRequest,
+    staff_id: CurrentStaff,
+    session: Annotated[Session, Depends(get_session)],
+) -> Refund:
+    """Reject a refund waiting for review, with a reason the customer is shown."""
+    return decide(session, refund_id, staff_id, approve=False, reason=body.reason)

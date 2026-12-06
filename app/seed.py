@@ -5,7 +5,15 @@ from sqlalchemy import delete
 from sqlalchemy.orm import Session
 from app.auth import hash_password
 from app.db import SessionLocal
-from app.models import Customer, Order, OrderEvent, OrderItem, Product, Refund
+from app.models import (
+    Customer,
+    Order,
+    OrderEvent,
+    OrderItem,
+    Product,
+    Refund,
+    StaffMember,
+)
 
 ASHA_ADDRESS = "12 Lake Rd, Austin, TX"
 BEN_ADDRESS = "88 Pine St, Seattle, WA"
@@ -28,6 +36,13 @@ def seed(session: Session) -> None:
             name="Ben Carter",
             email="ben@example.com",
             password_hash=hash_password("ben-dev-pass"),
+        ),
+        # A support team member, who reviews refunds over the limit.
+        StaffMember(
+            id=1,
+            name="Sam Lee",
+            email="sam@staff.example.com",
+            password_hash=hash_password("sam-staff-pass"),
         ),
         Product(
             id=1, name="Whirl 500 Blender", category="general", price=Decimal("89.00")

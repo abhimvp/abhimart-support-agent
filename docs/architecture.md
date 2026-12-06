@@ -1,6 +1,6 @@
 # Architecture
 
-Current state, with login, the web app and per-item returns. This page is updated as the system changes.
+Current state, with login, the web app, per-item returns and staff review of refunds. This page is updated as the system changes.
 
 Green boxes enforce a rule in code.
 
@@ -45,7 +45,8 @@ flowchart LR
 5. `POST /orders/{id}/cancel` cancels an order only while it is processing. The service locks the order row, so concurrent requests cannot both cancel it or race a shipment. A repeated cancel succeeds without changing anything. A shipped order gets 409, and someone else's order gets 404.
 6. `POST /chat/stream` runs the same turn and sends the reply as Server-Sent Events: `token` events with the model's text as it is written (only the agent node's text, never tool calls or tool results), then a `done` event with the same response `/chat` returns. Both routes share `start_turn` and `finish_turn` in `app/chat.py`, so the confirmation rules cannot differ between them. The web app uses the stream; the evals use `/chat`'s `run_turn`.
 7. `/chat` can also return a `pending_action` when the agent wants to cancel an order or start a return (see below). The client answers instead of sending a message: `confirm: true` or `confirm: false` for a question, or `selection` with the items picked in the return form. An answer that does not fit what is waiting, or arrives when nothing is waiting, gets a 409.
-8. Each real cancel or refund adds a row to the append-only `order_events` log (order, customer, action, actor `api` or `agent`, time) in the same transaction as the change, so neither is saved without the other.
+8. Each real cancel, refund or staff decision adds a row to the append-only `order_events` log (order, customer, action, actor `api`, `agent` or `staff`, the staff member for a staff change, time) in the same transaction as the change, so neither is saved without the other. The database refuses a `staff` row without the staff member.
+9. `GET /refunds` lists the customer's own refunds with each decision and, for a rejection, the reason, but not which staff member decided.
 
 ## Web app
 
@@ -171,6 +172,35 @@ sequenceDiagram
 5. One request can cover several orders. Up to $200 in total it is approved at once; above that it waits for staff (`pending_review`). The limit applies to the whole request, so splitting a return across orders does not avoid review. Result texts never say money was sent.
 6. Data: `refunds` holds the request (customer, totals, status), and `refund_items` one row per item (order, product, quantity, condition, amount, fee), with a foreign key to `order_items`, so the database refuses an item that is not on that order.
 7. Not now on the form or the summary, or typing a message instead, ends the return with nothing changed.
+8. The model never sees the form, only the tool's result, so every result starts with what the customer did ("The customer picked the items in the return form and confirmed the amount.", "The customer closed the return form without choosing any items."). Without that, it told customers a form was coming after it had already closed, in 6 of 16 judged replies.
+
+## Staff review of refunds
+
+```mermaid
+sequenceDiagram
+    participant S as Staff client
+    participant API as /staff routes
+    participant R as Refund review service
+    participant DB as Postgres
+
+    S->>API: POST /staff/login (staff_members only)
+    API-->>S: token with role "staff"
+    S->>API: GET /staff/refunds (pending_review, oldest first)
+    S->>API: GET /staff/refunds/{id}
+    API->>R: refund + order history + customer's other refunds
+    S->>API: POST /staff/refunds/{id}/approve or /reject {reason}
+    API->>R: decide_refund
+    R->>DB: lock the refund row, check it is still pending_review
+    R->>DB: status, decided_at, decided_by, reason + order_events (actor staff)
+    API-->>S: the decided refund, or 409 if it was already decided
+```
+
+1. Refunds over $200 wait as `pending_review` (see above). A person decides them, through authenticated routes; the agent has no tool that can approve or reject.
+2. Staff are a separate table, `staff_members`, with their own login, `POST /staff/login`. Each login looks only in its own table, so a customer's password never logs into the staff side, or the other way round.
+3. Every token carries a signed `role`, `customer` or `staff`. Customer routes (`/chat`, `/orders`, `/refunds`, `/auth/me`) refuse a staff token with 403, and `/staff` routes refuse a customer token with 403. So a staff member with id 1001 can never act as customer 1001. Tokens from before roles existed count as customer tokens, because only customers had them.
+4. `decide_refund` locks the refund row, then checks it is still `pending_review`. Two staff deciding at once: the second waits for the first, sees it decided and gets 409, so a refund is decided once. Refunds the rules approved at once cannot be decided again either.
+5. A rejection needs a reason of 3 to 500 characters, which the customer sees. The route, the service and the database (`ck_refunds_rejection_reason`) each refuse a rejection without one. A pending refund has no decision fields set (`ck_refunds_pending_undecided`).
+6. A rejected item is free to be asked for again, for example with photos, and staff decide again.
 
 ## Knowledge ingestion
 

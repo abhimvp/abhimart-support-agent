@@ -31,6 +31,22 @@ class Customer(Base):
     )
 
 
+class StaffMember(Base):
+    """A support team member. Kept apart from customers: staff do not own orders or
+    conversations, and their tokens carry role "staff", so a staff id can never be
+    read as a customer id."""
+
+    __tablename__ = "staff_members"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(100))
+    email: Mapped[str] = mapped_column(String(255), unique=True)
+    password_hash: Mapped[str | None] = mapped_column(String(255))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
 class Product(Base):
     __tablename__ = "products"
     __table_args__ = (
@@ -84,7 +100,13 @@ class OrderEvent(Base):
 
     __tablename__ = "order_events"
     __table_args__ = (
-        CheckConstraint("actor IN ('api', 'agent')", name="ck_order_events_actor"),
+        CheckConstraint(
+            "actor IN ('api', 'agent', 'staff')", name="ck_order_events_actor"
+        ),
+        # A staff change always says which staff member made it, and only then.
+        CheckConstraint(
+            "(actor = 'staff') = (staff_id IS NOT NULL)", name="ck_order_events_staff"
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -92,6 +114,7 @@ class OrderEvent(Base):
     customer_id: Mapped[int] = mapped_column(ForeignKey("customers.id"))
     action: Mapped[str] = mapped_column(String(50))
     actor: Mapped[str] = mapped_column(String(20))
+    staff_id: Mapped[int | None] = mapped_column(ForeignKey("staff_members.id"))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
@@ -135,6 +158,16 @@ class Refund(Base):
             "status IN ('approved', 'pending_review', 'rejected')",
             name="ck_refunds_status",
         ),
+        # A rejection always has a reason, which the customer is shown.
+        CheckConstraint(
+            "status <> 'rejected' OR decision_reason IS NOT NULL",
+            name="ck_refunds_rejection_reason",
+        ),
+        # A staff decision says who made it; pending ones have no decision yet.
+        CheckConstraint(
+            "status <> 'pending_review' OR (decided_by IS NULL AND decided_at IS NULL)",
+            name="ck_refunds_pending_undecided",
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -146,10 +179,15 @@ class Refund(Base):
         DateTime(timezone=True), server_default=func.now()
     )
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Empty when approved at once by the rules; the staff member who decided otherwise.
+    decided_by: Mapped[int | None] = mapped_column(ForeignKey("staff_members.id"))
+    decision_reason: Mapped[str | None] = mapped_column(Text)
 
     items: Mapped[list["RefundItem"]] = relationship(
         back_populates="refund", cascade="all, delete-orphan"
     )
+    customer: Mapped["Customer"] = relationship()
+    decider: Mapped["StaffMember | None"] = relationship()
 
 
 class RefundItem(Base):
@@ -184,3 +222,7 @@ class RefundItem(Base):
 
     refund: Mapped["Refund"] = relationship(back_populates="items")
     order_item: Mapped["OrderItem"] = relationship()
+
+    @property
+    def product_name(self) -> str:
+        return self.order_item.product.name
