@@ -10,7 +10,7 @@ Run these from the project root, except the web app commands, which run in `fron
 | `uv sync` | Install the exact package versions from `uv.lock` |
 | `docker compose up -d --wait` | Start Postgres and wait until it is healthy |
 | `uv run alembic upgrade head` | Create the tables by applying all migrations |
-| `uv run python -m app.seed` | Add sample customers, products and orders. Safe to run again |
+| `uv run python -m app.seed` | Add sample customers, products and orders, and remove their refunds and order events. Safe to run again |
 | `uv run python -W ignore -m app.ingest` | Split the policies and help articles into chunks, embed them and store them, replacing what was there. Uses small-to-big by default; `--strategy whole`, `heading`, `fixed120` or `fixed40` stores another strategy for comparison. Embeds one text per chunk, at most 90 per minute |
 | `uv run python -W ignore -m app.knowledge_service "Do you ship to Canada?"` | Show which articles search returns for a question, with distances. One embedding request |
 
@@ -70,15 +70,26 @@ When the agent wants to cancel an order, the response also has a `pending_action
 | `{"confirm": false, "conversation_id": "..."}` | The order is kept |
 | `{"message": "...", "conversation_id": "..."}` while a cancel is waiting | The order is kept, then the message is answered |
 
-Send exactly one of `message` or `confirm`. `confirm` needs a `conversation_id`, and gets a 409 if nothing is waiting.
+When the customer wants to return items, the agent first shows a return form: `pending_action` has `action: "select_refund_items"` and `items`, every item the customer can return, with the agent's guesses marked `suggested`. Answer it with `selection`, then confirm the summary:
+
+| Request body | What happens |
+| --- | --- |
+| `{"message": "I want to return the headphones and a t-shirt."}` | The reply asks which items, with the return form in `pending_action` |
+| `{"selection": [{"order_id": 1047, "product_id": 4, "quantity": 1, "condition": "opened"}], "conversation_id": "..."}` | The reply is the per-item summary and total, with `pending_action` set to `request_refund` |
+| `{"confirm": true, "conversation_id": "..."}` | The refund is saved: approved up to $200, otherwise waiting for staff |
+| `{"confirm": false, "conversation_id": "..."}` on the form or the summary | Nothing is refunded |
+
+`condition` is `unopened`, `opened` or `damaged`; `quantity` is 1 to 100, and no more than what is left to return.
+
+Send exactly one of `message`, `confirm` or `selection`. An answer needs a `conversation_id`, and gets a 409 if nothing is waiting or if it does not fit what is waiting (items for a Confirm question, or Confirm for the form).
 
 `POST /chat/stream` takes the same body and streams the reply as Server-Sent Events, which the web app uses:
 
 | Event | Data |
 | --- | --- |
 | `token` | A piece of the model's reply text, as it is written |
-| `done` | The full `/chat` response (`reply`, `conversation_id`, `pending_action`). Its `reply` replaces the streamed text, and for a cancel it is the question written by code |
-| `error` | `confirm` was sent with nothing waiting (where `/chat` returns 409) |
+| `done` | The full `/chat` response (`reply`, `conversation_id`, `pending_action`). Its `reply` replaces the streamed text, and for a cancel, the return form or the refund summary it is the question written by code |
+| `error` | An answer that `/chat` would refuse with a 409 |
 
 A missing token or an invalid body still gets a 401 or 422 before streaming starts.
 
@@ -108,7 +119,7 @@ The web app's lint and build run in GitHub Actions too, using `.github/workflows
 | `uv run python -W ignore -m evals.langsmith_eval --name no-memory --categories conversation_memory --no-memory` | Send each turn of a conversation case as a new conversation, to measure the agent without memory |
 | `uv run python -W ignore -m evals.retrieval_eval` | Score search alone over the stored chunks (hit rate, recall, precision, MRR at k = 1, 3, 5, and words sent). Embeds each question, no chat model. Wait a minute after ingest so both fit in the per-minute limit |
 
-Both eval runners reset the sample orders before each case by clearing the order event log and re-running the seed, so a cancel in one case never affects the next. Running evals therefore puts the sample orders back to their seeded state.
+Both eval runners reset the sample orders before each case by re-running the seed, which clears their refunds and order event log, so a cancel or refund in one case never affects the next. Running evals therefore puts the sample orders back to their seeded state.
 
 A full run makes about 80 to 90 Gemini requests, against a free-tier limit of 500 a day. Use categories and one repeat while iterating, and the full suite for results you record.
 

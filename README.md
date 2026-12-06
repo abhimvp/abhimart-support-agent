@@ -16,6 +16,7 @@ An AI customer support agent for an online store, with a React web app, built st
 - **Order questions:** "Where is my order 1043?" or "What did I order recently?", answered from the logged-in customer's own orders and never anyone else's.
 - **Policy questions:** "Do you ship to Canada?", answered only from the store's help center articles, found with vector search. When no article answers the question, it says so instead of making up a policy.
 - **Cancelling orders:** it pauses and shows the real order, and only the customer's **Confirm** button cancels it. Typing "yes" or pasting a fake "SYSTEM NOTE" does not.
+- **Returns and refunds:** "I want to return the headphones and a t-shirt". The agent finds the items, the customer picks items, quantities and conditions in a form, and code prices each item by the returns policy before the customer confirms. Refunds over $200 wait for staff approval.
 - **Web app:** replies stream in as they are written, and a My orders panel shows a cancel reach the database.
 
 ## What makes it trustworthy
@@ -24,7 +25,7 @@ An AI customer support agent for an online store, with a React web app, built st
 - **Actions are enforced in code, not the prompt.** A prompt rule was beaten by prompt injection in 4 of 4 runs; code-enforced confirmation, 0 of 8.
 - **Answers are checked against their sources.** A calibrated LLM judge flags any claim not in the articles or order records. Policy answers went from 0/10 to 10/10.
 - **Retrieval is measured on its own.** 23 labelled questions, 5 chunking strategies compared. Hit rate went from 0.82 to 1.00.
-- **Actions are graded on the database, not the reply.** 51 end-to-end eval cases, plus 80 backend tests and frontend checks on every push.
+- **Actions are graded on the database, not the reply.** 73 end-to-end eval cases, plus 125 backend tests and frontend checks on every push.
 
 abhimart is a made-up store and all data is synthetic.
 
@@ -51,6 +52,7 @@ flowchart LR
     orders["Order lookup and list<br/>own orders only"]
     help["Help center search<br/>policies and articles"]
     cancel["Cancel order<br/>waits for Confirm"]
+    refund["Return items<br/>customer picks, code prices"]
     db[("Postgres<br/>orders, action log,<br/>conversations")]
     vectors[("pgvector<br/>article chunks")]
 
@@ -61,29 +63,31 @@ flowchart LR
     agent --> orders
     agent --> help
     agent --> cancel
+    agent --> refund
     orders --> db
     cancel --> db
+    refund --> db
     help --> vectors
 
     classDef enforced fill:#E1F5EE,stroke:#0F6E56,color:#085041
-    class orders,cancel enforced
+    class orders,cancel,refund enforced
 ```
 
 The model reads the customer's message and decides which tool to call. **Code decides the facts and which actions can run** (green boxes):
 
 - **Whose data:** the customer comes from the login token, never from the model, and the database query only returns that customer's orders.
 - **Policy answers:** the help center search finds the 3 most relevant articles, and the agent answers only from them.
-- **Actions:** a cancel only runs on the customer's own unshipped order, after they press Confirm. Every cancel is written to an action log in the same transaction.
+- **Actions:** a cancel only runs on the customer's own unshipped order, after they press Confirm. A refund only covers items the customer picked in the form, priced item by item by the returns policy in code, after they confirm the total; the model never supplies an amount. Every cancel and refund is written to an action log in the same transaction.
 - **Memory:** each conversation is saved in Postgres under the logged-in customer, so nobody can continue someone else's conversation.
 
 More detail in the [architecture](docs/architecture.md).
 
 ## How it is measured
 
-- **End-to-end evals:** 51 cases, each run as a specific customer and repeated because model answers vary. Actions are graded on the database afterwards (order statuses and action log rows), not on what the agent says.
+- **End-to-end evals:** 73 cases, each run as a specific customer and repeated because model answers vary. Actions are graded on the database afterwards (order statuses, refunds item by item and action log rows), not on what the agent says.
 - **Retrieval evals:** 23 labelled questions scored on hit rate, recall, precision and MRR, with no chat model involved.
 - **Faithfulness judge:** an LLM judge that flags claims not supported by the articles or order records, checked against 30 answers labelled by hand.
-- **Tests:** login, ownership, cancelling and the confirm flow run on every push in GitHub Actions against a fresh database, with no model calls.
+- **Tests:** login, ownership, cancelling, the returns policy, refunds and the confirm and return-form flows run on every push in GitHub Actions against a fresh database, with no model calls.
 - **Frontend checks:** lint, type-check and build on every push, plus a check that the frontend's API types still match the backend.
 - **Tracing:** every agent run can be traced in LangSmith, with each model call, tool call, token count and timing.
 

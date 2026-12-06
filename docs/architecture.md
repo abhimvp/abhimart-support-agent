@@ -1,6 +1,6 @@
 # Architecture
 
-Current state, with login and the web app. This page is updated as the system changes.
+Current state, with login, the web app and per-item returns. This page is updated as the system changes.
 
 Green boxes enforce a rule in code.
 
@@ -44,8 +44,8 @@ flowchart LR
 4. `/chat` remembers the conversation. Each turn is saved in Postgres by LangGraph under a key built from the customer ID in the token and a conversation ID the client sends back, so a customer can only continue their own conversations.
 5. `POST /orders/{id}/cancel` cancels an order only while it is processing. The service locks the order row, so concurrent requests cannot both cancel it or race a shipment. A repeated cancel succeeds without changing anything. A shipped order gets 409, and someone else's order gets 404.
 6. `POST /chat/stream` runs the same turn and sends the reply as Server-Sent Events: `token` events with the model's text as it is written (only the agent node's text, never tool calls or tool results), then a `done` event with the same response `/chat` returns. Both routes share `start_turn` and `finish_turn` in `app/chat.py`, so the confirmation rules cannot differ between them. The web app uses the stream; the evals use `/chat`'s `run_turn`.
-7. `/chat` can also return a `pending_action` when the agent wants to cancel an order (see below). The client answers it with `confirm: true` or `confirm: false` instead of a message.
-8. Each real cancel adds a row to the append-only `order_events` log (order, customer, action, actor `api` or `agent`, time) in the same transaction as the status change, so neither is saved without the other.
+7. `/chat` can also return a `pending_action` when the agent wants to cancel an order or start a return (see below). The client answers instead of sending a message: `confirm: true` or `confirm: false` for a question, or `selection` with the items picked in the return form. An answer that does not fit what is waiting, or arrives when nothing is waiting, gets a 409.
+8. Each real cancel or refund adds a row to the append-only `order_events` log (order, customer, action, actor `api` or `agent`, time) in the same transaction as the change, so neither is saved without the other.
 
 ## Web app
 
@@ -64,7 +64,7 @@ flowchart LR
 2. In development, Vite forwards every `/api/...` request to FastAPI with the `/api` prefix removed. The browser only ever talks to one origin, so there is no CORS setup and the session cookie is sent automatically.
 3. The API client is typed from FastAPI's OpenAPI schema (`pnpm api:types` writes `src/api/schema.d.ts`), so a field the backend renames or removes fails the TypeScript build. CI also fails if the committed types no longer match the backend.
 4. On load the app calls `GET /auth/me`; logging in calls `POST /auth/session`. The app never sees the token.
-5. Each chat turn calls `POST /chat/stream` and reads the Server-Sent Events with `fetch`: `token` events are appended to the agent's bubble, and the `done` event replaces it with the final reply and shows Confirm and Keep if a cancel is waiting. Agent replies are rendered as Markdown with `react-markdown`, which does not render raw HTML.
+5. Each chat turn calls `POST /chat/stream` and reads the Server-Sent Events with `fetch`: `token` events are appended to the agent's bubble, and the `done` event replaces it with the final reply. If an action is waiting it shows Confirm and Keep (cancel), the return form (`ReturnForm`: items, how many, condition), or Confirm and Not now (refund summary). Agent replies are rendered as Markdown with `react-markdown`, which does not render raw HTML.
 6. After every turn the Orders panel reloads `GET /orders`, so a cancel made through the agent shows up as a database change.
 
 ## Inside the agent loop
@@ -87,7 +87,7 @@ flowchart LR
     tools -- "result" --> agent
     tools -- "lookup_order, list_orders" --> service
     tools -- "search_help_center" --> knowledge
-    tools -- "cancel_order" --> service
+    tools -- "cancel_order, list_returnable_items, request_refund" --> service
     knowledge -- "question" --> embed
     service --> db
     knowledge -- "closest chunks" --> db
@@ -98,10 +98,10 @@ flowchart LR
 ```
 
 1. `/chat` puts the customer ID from the token into the run configuration. Evals and the terminal set the same value directly. It does not go through the model.
-2. The agent node sends a short system prompt, the conversation and four tool definitions to Gemini 3.5 Flash Lite, which replies or requests a tool.
+2. The agent node sends a short system prompt, the conversation and six tool definitions to Gemini 3.5 Flash Lite, which replies or requests a tool.
 3. `lookup_order` reads the customer ID from `ToolRuntime`, which the model cannot see or change, and the order service returns the order only if it belongs to that customer. `list_orders` reads it the same way and returns a short summary (number, status, date, items, total) of that customer's 10 most recent orders, newest first, for questions like "what did I order recently?". It takes no arguments, so the model has nothing to supply.
 4. `search_help_center` sends the question to the knowledge service, which embeds it with `gemini-embedding-001` and asks Postgres for the chunks closest in meaning, using pgvector's cosine distance. It keeps the best chunk from each of the 3 closest articles and returns that chunk's whole section.
-5. `cancel_order` is described in the next section.
+5. `cancel_order`, `list_returnable_items` and `request_refund` are described in the sections below.
 6. The result goes back to the agent node, and Gemini writes the reply.
 
 ## Cancelling through chat
@@ -135,6 +135,42 @@ sequenceDiagram
 3. `confirm: true` resumes the graph with `True`. The tool node runs again from the top, so the order is checked again before the service cancels it. `confirm: false` resumes with `False`, and the tool returns that the customer kept the order.
 4. A typed message while a cancel is waiting first resumes with `False`, so the order is kept, and then the message is answered normally. Text can never confirm a cancel, however it is worded.
 5. `confirm` with nothing waiting gets a 409.
+
+## Returns and refunds through chat
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant API as /chat (run_turn)
+    participant G as Agent graph
+    participant T as request_refund
+    participant S as Order service
+
+    C->>API: "I want to return the headphones and a t-shirt"
+    API->>G: invoke
+    G->>S: list_returnable_items (customer from token)
+    G->>T: request_refund(items it thinks are meant)
+    T-->>G: interrupt(every returnable item, guesses ticked)
+    API-->>C: return form
+    C->>API: selection: items, quantities, conditions
+    API->>G: resume with the selection
+    T->>S: check it was offered, quote each item
+    T-->>G: interrupt(per-item quote)
+    API-->>C: summary written by code
+    C->>API: confirm: true
+    API->>G: resume with True
+    T->>S: check again under row locks, save refund + items + order_events
+    G-->>API: Gemini relays the result
+    API-->>C: reply
+```
+
+1. The returns policy is in code (`app/refund_policy.py`), item by item: 21 days from delivery, 10 days for opened electronics with a 12% restocking fee on that item, damaged items refunded in full. Amounts are `Decimal` and always come from the order's items, never from the model.
+2. `list_returnable_items` returns the customer's items that can be returned (how many are left, return-by dates) and the ones that cannot, with the reason: past the window, not delivered, not shipped, or already refunded. The agent uses it to find what the customer means, by name, brand or description.
+3. `request_refund` takes only the agent's guesses (order and product). It pauses twice with `interrupt()`: first with a form listing every returnable item, the guesses already ticked, where the customer picks the items, how many and the condition of each; then with a per-item summary and total written by code. On each resume the tool runs again from the top, and each `interrupt()` returns the answer it got, in order.
+4. The picked items must be among those offered, so a crafted request cannot add another order's item. On Confirm the service locks every order involved, in order-id order so two requests cannot deadlock, and checks again that each quantity is no more than what was bought minus what is already in an approved or waiting refund.
+5. One request can cover several orders. Up to $200 in total it is approved at once; above that it waits for staff (`pending_review`). The limit applies to the whole request, so splitting a return across orders does not avoid review. Result texts never say money was sent.
+6. Data: `refunds` holds the request (customer, totals, status), and `refund_items` one row per item (order, product, quantity, condition, amount, fee), with a foreign key to `order_items`, so the database refuses an item that is not on that order.
+7. Not now on the form or the summary, or typing a message instead, ends the return with nothing changed.
 
 ## Knowledge ingestion
 
