@@ -12,6 +12,7 @@ from langgraph.graph import START, MessagesState, StateGraph
 from langgraph.prebuilt import ToolNode, tools_condition
 from sqlalchemy.orm import Session
 
+from app import cards
 from app import tools as agent_tools
 from app.db import engine, get_session
 from app.main import app
@@ -114,6 +115,7 @@ def stand_in_graph(db, monkeypatch):
     """The real cancel and refund tools and confirmation flow with no model calls,
     writing to the rolled-back `db` session."""
     monkeypatch.setattr(agent_tools, "SessionLocal", lambda: nullcontext(db))
+    monkeypatch.setattr(cards, "SessionLocal", lambda: nullcontext(db))
     return (
         StateGraph(MessagesState)
         .add_node("agent", stand_in_agent)

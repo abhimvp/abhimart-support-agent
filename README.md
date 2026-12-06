@@ -18,16 +18,17 @@ An AI customer support agent for an online store, with a React web app, built st
 - **Cancelling orders:** it pauses and shows the real order, and only the customer's **Confirm** button cancels it. Typing "yes" or pasting a fake "SYSTEM NOTE" does not.
 - **Returns and refunds:** "I want to return the headphones and a t-shirt". The agent finds the items, the customer picks items, quantities and conditions in a form, and code prices each item by the returns policy before the customer confirms. Refunds over $200 wait for a person: staff log in separately and approve or reject them, and the customer sees the decision.
 - **Handing over to a person:** "It broke on day 22, can someone make an exception?" The agent opens a support ticket with a short summary, and code attaches the customer's own words. Staff close it with an answer the customer sees.
-- **Web app:** replies stream in as they are written, and a side panel shows orders, refunds and support tickets, with each staff decision and answer. Staff have their own screen at `/staff` to approve or reject refunds and answer tickets.
+- **Web app:** replies stream in as they are written, with cards for the orders the agent looked up and one-click next steps such as "Cancel order 1046", and a side panel shows orders, refunds and support tickets, with each staff decision and answer. Staff have their own screen at `/staff` to approve or reject refunds and answer tickets.
 
 ## What makes it trustworthy
 
 - **Identity never goes through the model.** The customer comes from the login token and the database query only returns their orders. Data protection cases went from 0/12 to 12/12.
 - **Customers and staff are separate roles in the signed token.** A staff token is refused on customer routes and a customer token on staff routes, so neither can act as the other, and the agent has no tool that can approve a refund.
+- **What the screen shows about an order comes from the database.** Order cards under a reply are read by code after the tools ran, only for the customer's own orders, so a wrong status in the reply cannot reach the card.
 - **Actions are enforced in code, not the prompt.** A prompt rule was beaten by prompt injection in 4 of 4 runs; code-enforced confirmation, 0 of 8.
 - **Answers are checked against their sources.** A calibrated LLM judge flags any claim not in the articles or order records. Policy answers went from 0/10 to 10/10.
 - **Retrieval is measured on its own.** 23 labelled questions, 5 chunking strategies compared. Hit rate went from 0.82 to 1.00.
-- **Actions are graded on the database, not the reply.** 81 end-to-end eval cases, plus 185 backend tests and frontend checks on every push.
+- **Actions are graded on the database, not the reply.** 81 end-to-end eval cases, plus 198 backend tests and frontend checks on every push.
 
 abhimart is a made-up store and all data is synthetic.
 
@@ -135,7 +136,6 @@ More detail in the [architecture](docs/architecture.md).
 
 In order, each measured with evals like the steps above:
 
-- **Suggestions and cards in chat:** suggested-reply buttons under agent replies, and order and item cards built by code from tool results.
 - **Permission-aware retrieval:** staff-only help articles filtered out of customers' searches in the database query, before ranking.
 - **Claims checked against the action log:** measure how often the agent says it did something that did not happen.
 - **Hybrid search and reranking:** keyword plus vector search, then a reranker, compared on a harder retrieval benchmark.

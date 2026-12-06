@@ -11,6 +11,7 @@ from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import Command
 
 from app.agent import RECURSION_LIMIT
+from app.cards import order_cards, suggestions_for
 from app.config import settings
 from app.memory import thread_id_for
 from app.schemas import ChatResponse, PendingAction, RefundQuoteRead, ReturnChoice
@@ -118,7 +119,8 @@ def finish_turn(
     graph: CompiledStateGraph, config: dict, conversation_id: UUID
 ) -> ChatResponse:
     """The reply, read from the saved state: the code-written question if an
-    action is waiting, otherwise the model's last message."""
+    action is waiting, otherwise the model's last message with cards for the
+    orders its tools used."""
     state = graph.get_state(config)
     if state.interrupts:
         pending = PendingAction.model_validate(state.interrupts[0].value)
@@ -127,8 +129,14 @@ def finish_turn(
             conversation_id=conversation_id,
             pending_action=pending,
         )
+    messages = state.values["messages"]
+    customer_id = config["configurable"]["customer_id"]
+    cards = order_cards(customer_id, messages)
     return ChatResponse(
-        reply=state.values["messages"][-1].text, conversation_id=conversation_id
+        reply=messages[-1].text,
+        conversation_id=conversation_id,
+        cards=cards,
+        suggestions=suggestions_for(cards),
     )
 
 

@@ -1,18 +1,30 @@
 import Markdown from "react-markdown";
-import { useEffect, useRef, useState, type SubmitEvent } from "react";
+import { Fragment, useEffect, useRef, useState, type SubmitEvent } from "react";
 import { api } from "./api/client";
 import type { components } from "./api/schema";
+import OrderCards from "./OrderCards";
 import Orders from "./Orders";
 import { readEvents } from "./api/sse";
 import ReturnForm, { type ReturnChoice } from "./ReturnForm";
+import Suggestions from "./Suggestions";
 
 type ChatResponse = components["schemas"]["ChatResponse"];
 type PendingAction = components["schemas"]["PendingAction"];
+type OrderCard = components["schemas"]["OrderCard"];
 
 type Message = {
   from: "customer" | "agent";
   text: string;
+  cards?: OrderCard[]; // agent replies only, from the API
 };
+
+// Shown before the first message, so a new customer sees what the agent can do.
+const STARTERS = [
+  "Where is my latest order?",
+  "I want to return an item",
+  "What is the return policy?",
+  "I want to talk to a person",
+];
 
 // Returns a new list with the last message's text changed (state is never mutated).
 const updateLast = (old: Message[], change: (text: string) => string) => {
@@ -30,6 +42,8 @@ const Chat = ({ customerName, onLogout }: Props) => {
   const [input, setInput] = useState("");
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [pending, setPending] = useState<PendingAction | null>(null);
+  // Next steps for the latest reply, written by the API from the order cards.
+  const [suggestions, setSuggestions] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [turns, setTurns] = useState(0); // next to the other useState lines
@@ -51,6 +65,7 @@ const Chat = ({ customerName, onLogout }: Props) => {
   ) => {
     setMessages((old) => [...old, { from: "customer", text: shown }]);
     setPending(null); // typing or answering always clears the buttons
+    setSuggestions([]);
     setBusy(true);
     setError(null);
 
@@ -84,7 +99,11 @@ const Chat = ({ customerName, onLogout }: Props) => {
           const result = JSON.parse(data) as ChatResponse;
           setConversationId(result.conversation_id);
           setPending(result.pending_action ?? null);
-          setMessages((old) => updateLast(old, () => result.reply));
+          setSuggestions(result.suggestions);
+          setMessages((old) => [
+            ...old.slice(0, -1),
+            { from: "agent", text: result.reply, cards: result.cards },
+          ]);
           finished = true;
         } else if (event === "error") {
           setError("That is no longer waiting for an answer.");
@@ -117,7 +136,14 @@ const Chat = ({ customerName, onLogout }: Props) => {
     setMessages([]);
     setConversationId(null);
     setPending(null);
+    setSuggestions([]);
     setError(null);
+  };
+
+  // A chip is sent as if the customer typed it, so it goes through the agent
+  // and any Confirm step the same way.
+  const sendText = (text: string) => {
+    if (!busy) send({ message: text }, text);
   };
 
   // "Keep" fits a cancel; a refund the customer does not want is "Not now".
@@ -153,21 +179,32 @@ const Chat = ({ customerName, onLogout }: Props) => {
 
         <section className="messages">
           {messages.length === 0 && (
-            <p className="hint">
-              Ask about an order or a store policy, cancel an order, or return
-              items.
-            </p>
+            <>
+              <p className="hint">
+                Ask about an order or a store policy, cancel an order, or return
+                items.
+              </p>
+              <Suggestions replies={STARTERS} onPick={sendText} busy={busy} />
+            </>
           )}
           {messages.map((message, index) =>
             message.text === "" ? null : (
-              <div key={index} className={`message ${message.from}`}>
-                {message.from === "agent" ? (
-                  <Markdown>{message.text}</Markdown>
-                ) : (
-                  message.text
+              <Fragment key={index}>
+                <div className={`message ${message.from}`}>
+                  {message.from === "agent" ? (
+                    <Markdown>{message.text}</Markdown>
+                  ) : (
+                    message.text
+                  )}
+                </div>
+                {message.cards && message.cards.length > 0 && (
+                  <OrderCards cards={message.cards} />
                 )}
-              </div>
+              </Fragment>
             ),
+          )}
+          {!busy && !pending && suggestions.length > 0 && (
+            <Suggestions replies={suggestions} onPick={sendText} busy={busy} />
           )}
           {pending?.action === "select_refund_items" && pending.items && (
             <ReturnForm

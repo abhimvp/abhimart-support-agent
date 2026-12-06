@@ -119,10 +119,22 @@ class PendingAction(BaseModel):
     refund: RefundQuoteRead | None = None  # request_refund
 
 
+class OrderCard(BaseModel):
+    """An order the agent's tools used this turn, read from the database by code."""
+
+    order: OrderRead
+    can_cancel: bool
+    can_return: bool  # at least one item can still be returned
+
+
 class ChatResponse(BaseModel):
     reply: str
     conversation_id: UUID
     pending_action: PendingAction | None = None
+    # Written by code from the database, never by the model; empty while an
+    # action is waiting, because its question already shows the order or items.
+    cards: list[OrderCard] = []
+    suggestions: list[str] = []  # replies the customer can send with one click
 
 
 class Token(BaseModel):

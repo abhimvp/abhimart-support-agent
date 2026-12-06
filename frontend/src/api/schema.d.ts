@@ -519,6 +519,16 @@ export interface components {
              */
             conversation_id: string;
             pending_action?: components["schemas"]["PendingAction"] | null;
+            /**
+             * Cards
+             * @default []
+             */
+            cards: components["schemas"]["OrderCard"][];
+            /**
+             * Suggestions
+             * @default []
+             */
+            suggestions: string[];
         };
         /** CloseTicketRequest */
         CloseTicketRequest: {
@@ -545,6 +555,17 @@ export interface components {
             email: string;
             /** Password */
             password: string;
+        };
+        /**
+         * OrderCard
+         * @description An order the agent's tools used this turn, read from the database by code.
+         */
+        OrderCard: {
+            order: components["schemas"]["OrderRead"];
+            /** Can Cancel */
+            can_cancel: boolean;
+            /** Can Return */
+            can_return: boolean;
         };
         /** OrderEventRead */
         OrderEventRead: {
