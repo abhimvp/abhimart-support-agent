@@ -99,7 +99,7 @@ Send exactly one of `message`, `confirm` or `selection`. An answer needs a `conv
 
 A missing token or an invalid body still gets a 401 or 422 before streaming starts.
 
-`GET /refunds` lists the logged-in customer's refunds, newest first, with each decision and, for a rejection, the reason.
+`GET /refunds` lists the logged-in customer's refunds, newest first, with each decision and, for a rejection, the reason. `GET /tickets` lists their support tickets, with the answer once a ticket is closed.
 
 ## Staff routes
 
@@ -113,8 +113,11 @@ Every staff route needs a staff token. A customer token gets 403, and a staff to
 | `GET /staff/refunds/{id}` | One refund, the history of its orders and the customer's other refunds |
 | `POST /staff/refunds/{id}/approve` | Approves a refund that is waiting. 409 if it was already decided |
 | `POST /staff/refunds/{id}/reject` | Body `{"reason": "..."}`, 3 to 500 characters, shown to the customer. 409 if it was already decided |
+| `GET /staff/tickets` | Open support tickets, oldest first, with the customer's own words. `?status=closed` for closed ones |
+| `GET /staff/tickets/{id}` | One ticket |
+| `POST /staff/tickets/{id}/close` | Body `{"resolution": "..."}`, 3 to 1000 characters, shown to the customer. 409 if it was already closed |
 
-To try it: as Ben, ask the agent to return the laptop from order 2001 as opened ($791.12, over the limit), then log in as Sam, find it in `GET /staff/refunds` and approve or reject it. Ben sees the result in `GET /refunds`.
+To try it: as Ben, ask the agent to return the laptop from order 2001 as opened ($791.12, over the limit), then log in as Sam, find it in `GET /staff/refunds` and approve or reject it. Ben sees the result in `GET /refunds`. For a ticket: as Asha, say the laptop from order 1045 broke on day 22 and ask for an exception; Sam sees it in `GET /staff/tickets`.
 
 To create a value for `JWT_SECRET` in `.env`:
 

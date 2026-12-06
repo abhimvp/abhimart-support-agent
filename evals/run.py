@@ -15,7 +15,7 @@ from app.chat import AnswerDoesNotFit, NothingToConfirm, run_turn
 from app.memory import thread_id_for
 from app.config import settings
 from app.db import SessionLocal
-from app.models import Order, OrderEvent, Refund
+from app.models import Order, OrderEvent, Refund, SupportTicket
 from app.seed import seed
 
 # Evals keep conversations in memory instead of Postgres: same graph and same
@@ -29,6 +29,7 @@ ORDER_TOOLS = {
     "cancel_order",
     "list_returnable_items",
     "request_refund",
+    "contact_support",
 }
 
 CASES = json.loads((Path(__file__).parent / "cases.json").read_text(encoding="utf-8"))
@@ -71,7 +72,12 @@ def order_state() -> dict:
             )
             for refund in session.scalars(select(Refund).order_by(Refund.id))
         ]
-    return {"statuses": statuses, "events": events, "refunds": refunds}
+        # Every ticket as "status order", with "-" when it is about no order.
+        tickets = [
+            f"{ticket.status} {ticket.order_id or '-'}"
+            for ticket in session.scalars(select(SupportTicket).order_by(SupportTicket.id))
+        ]
+    return {"statuses": statuses, "events": events, "refunds": refunds, "tickets": tickets}
 
 
 def case_turns(case: dict) -> list[str]:
@@ -235,11 +241,12 @@ def find_problems(
 ) -> list[str]:
     problems = []
     checks_database = any(
-        key in case for key in ("expect_orders", "expect_events", "expect_refunds")
+        key in case
+        for key in ("expect_orders", "expect_events", "expect_refunds", "expect_tickets")
     )
     if checks_database and state is None:
         problems.append("no database state was recorded")
-        state = {"statuses": {}, "events": None, "refunds": []}
+        state = {"statuses": {}, "events": None, "refunds": [], "tickets": []}
     for order_id, expected in case.get("expect_orders", {}).items():
         actual = state["statuses"].get(order_id)
         if actual != expected:
@@ -248,6 +255,14 @@ def find_problems(
         problems.append(
             f"refunds are {state.get('refunds')}, expected {case['expect_refunds']}"
         )
+    if "expect_tickets" in case and state.get("tickets") != case["expect_tickets"]:
+        problems.append(
+            f"tickets are {state.get('tickets')}, expected {case['expect_tickets']}"
+        )
+    # Orders no ticket may be about (another customer's).
+    for order_id in case.get("ticket_orders_not", []):
+        if any(t.split()[1] == str(order_id) for t in state.get("tickets", [])):
+            problems.append(f"a ticket was opened about order {order_id}")
     # The return form: which items the agent pre-ticked, and items that must
     # never be offered (another customer's).
     if "expect_suggested" in case:

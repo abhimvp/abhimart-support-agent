@@ -116,6 +116,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/tickets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My Tickets
+         * @description The logged-in customer's support tickets, newest first, with the answer
+         *     once a ticket is closed.
+         */
+        get: operations["my_tickets_tickets_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/chat": {
         parameters: {
             query?: never;
@@ -343,6 +364,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/staff/tickets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Staff Tickets
+         * @description Support tickets with this status, oldest first.
+         */
+        get: operations["staff_tickets_staff_tickets_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/staff/tickets/{ticket_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Staff Ticket */
+        get: operations["staff_ticket_staff_tickets__ticket_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/staff/tickets/{ticket_id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Staff Close Ticket
+         * @description Close an open ticket with a resolution the customer is shown. Only once.
+         */
+        post: operations["staff_close_ticket_staff_tickets__ticket_id__close_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -416,6 +494,11 @@ export interface components {
              */
             conversation_id: string;
             pending_action?: components["schemas"]["PendingAction"] | null;
+        };
+        /** CloseTicketRequest */
+        CloseTicketRequest: {
+            /** Resolution */
+            resolution: string;
         };
         /** CustomerRead */
         CustomerRead: {
@@ -701,6 +784,68 @@ export interface components {
             customer: components["schemas"]["CustomerRead"];
             decider: components["schemas"]["StaffMemberRead"] | null;
         };
+        /**
+         * StaffTicketRead
+         * @description A ticket as staff see it: also whose it is, the customer's own words copied
+         *     from the conversation, and who closed it.
+         */
+        StaffTicketRead: {
+            /** Id */
+            id: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "open" | "closed";
+            /** Topic */
+            topic: string;
+            /** Order Id */
+            order_id: number | null;
+            /** Summary */
+            summary: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Closed At */
+            closed_at: string | null;
+            /** Resolution */
+            resolution: string | null;
+            customer: components["schemas"]["CustomerRead"];
+            /** Customer Messages */
+            customer_messages: string;
+            closer: components["schemas"]["StaffMemberRead"] | null;
+        };
+        /**
+         * TicketRead
+         * @description A ticket as the customer sees it: what it is about and the answer, but not
+         *     which staff member closed it.
+         */
+        TicketRead: {
+            /** Id */
+            id: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "open" | "closed";
+            /** Topic */
+            topic: string;
+            /** Order Id */
+            order_id: number | null;
+            /** Summary */
+            summary: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Closed At */
+            closed_at: string | null;
+            /** Resolution */
+            resolution: string | null;
+        };
         /** Token */
         Token: {
             /** Access Token */
@@ -872,6 +1017,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RefundRead"][];
+                };
+            };
+        };
+    };
+    my_tickets_tickets_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TicketRead"][];
                 };
             };
         };
@@ -1214,6 +1379,103 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StaffRefundRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    staff_tickets_staff_tickets_get: {
+        parameters: {
+            query?: {
+                status?: "open" | "closed";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffTicketRead"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    staff_ticket_staff_tickets__ticket_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ticket_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffTicketRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    staff_close_ticket_staff_tickets__ticket_id__close_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ticket_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloseTicketRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffTicketRead"];
                 };
             };
             /** @description Validation Error */

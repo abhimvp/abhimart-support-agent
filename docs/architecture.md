@@ -1,6 +1,6 @@
 # Architecture
 
-Current state, with login, the web app, per-item returns and staff review of refunds. This page is updated as the system changes.
+Current state, with login, the web app, per-item returns, staff review of refunds and support tickets. This page is updated as the system changes.
 
 Green boxes enforce a rule in code.
 
@@ -47,6 +47,7 @@ flowchart LR
 7. `/chat` can also return a `pending_action` when the agent wants to cancel an order or start a return (see below). The client answers instead of sending a message: `confirm: true` or `confirm: false` for a question, or `selection` with the items picked in the return form. An answer that does not fit what is waiting, or arrives when nothing is waiting, gets a 409.
 8. Each real cancel, refund or staff decision adds a row to the append-only `order_events` log (order, customer, action, actor `api`, `agent` or `staff`, the staff member for a staff change, time) in the same transaction as the change, so neither is saved without the other. The database refuses a `staff` row without the staff member.
 9. `GET /refunds` lists the customer's own refunds with each decision and, for a rejection, the reason, but not which staff member decided.
+10. `GET /tickets` lists the customer's own support tickets, with the answer once staff close one.
 
 ## Web app
 
@@ -89,20 +90,22 @@ flowchart LR
     tools -- "lookup_order, list_orders" --> service
     tools -- "search_help_center" --> knowledge
     tools -- "cancel_order, list_returnable_items, request_refund" --> service
+    tools -- "contact_support" --> support["Support service"]
+    support --> db
     knowledge -- "question" --> embed
     service --> db
     knowledge -- "closest chunks" --> db
     agent -.-> langsmith
 
     classDef enforced fill:#E1F5EE,stroke:#0F6E56,color:#085041
-    class service enforced
+    class service,support enforced
 ```
 
 1. `/chat` puts the customer ID from the token into the run configuration. Evals and the terminal set the same value directly. It does not go through the model.
-2. The agent node sends a short system prompt, the conversation and six tool definitions to Gemini 3.5 Flash Lite, which replies or requests a tool.
+2. The agent node sends a short system prompt, the conversation and seven tool definitions to Gemini 3.5 Flash Lite, which replies or requests a tool.
 3. `lookup_order` reads the customer ID from `ToolRuntime`, which the model cannot see or change, and the order service returns the order only if it belongs to that customer. `list_orders` reads it the same way and returns a short summary (number, status, date, items, total) of that customer's 10 most recent orders, newest first, for questions like "what did I order recently?". It takes no arguments, so the model has nothing to supply.
 4. `search_help_center` sends the question to the knowledge service, which embeds it with `gemini-embedding-001` and asks Postgres for the chunks closest in meaning, using pgvector's cosine distance. It keeps the best chunk from each of the 3 closest articles and returns that chunk's whole section.
-5. `cancel_order`, `list_returnable_items` and `request_refund` are described in the sections below.
+5. `cancel_order`, `list_returnable_items`, `request_refund` and `contact_support` are described in the sections below.
 6. The result goes back to the agent node, and Gemini writes the reply.
 
 ## Cancelling through chat
@@ -201,6 +204,31 @@ sequenceDiagram
 4. `decide_refund` locks the refund row, then checks it is still `pending_review`. Two staff deciding at once: the second waits for the first, sees it decided and gets 409, so a refund is decided once. Refunds the rules approved at once cannot be decided again either.
 5. A rejection needs a reason of 3 to 500 characters, which the customer sees. The route, the service and the database (`ck_refunds_rejection_reason`) each refuse a rejection without one. A pending refund has no decision fields set (`ck_refunds_pending_undecided`).
 6. A rejected item is free to be asked for again, for example with photos, and staff decide again.
+
+## Support tickets
+
+```mermaid
+sequenceDiagram
+    participant C as Customer
+    participant G as Agent
+    participant T as contact_support
+    participant S as Support service
+    participant St as Staff
+
+    C->>G: "It broke on day 22, can someone make an exception?"
+    G->>T: topic, short summary, order 1045
+    T->>S: customer from the token, conversation key, customer's own messages
+    S-->>T: ticket opened, or the one already open, or refused
+    G-->>C: what the tool returned, no promise of the outcome
+    St->>S: GET /staff/tickets, then POST /staff/tickets/{id}/close {resolution}
+    C->>S: GET /tickets shows the answer
+```
+
+1. The agent calls `contact_support` when the customer asks for a person, accepts its offer to pass something on, or asks for an exception the rules do not allow. Before, the agent offered to "pass it to the support team" with no way to do it.
+2. Opening a ticket changes no order and moves no money, so there is no Confirm button. Code sets the limits instead: an order number must be the customer's own, a conversation has at most one open ticket (also a partial unique index in the database, so two requests at once cannot both open one), and a customer has at most 3 open tickets.
+3. The model writes only a short summary, cut to 500 characters, and picks a topic from a fixed list. The customer's own last 5 messages are copied by code from the conversation, so staff always see what was actually said, and an injected instruction shows up as what it is.
+4. Staff list open tickets, read one with the customer's words, and close it with a resolution the customer sees. Closing locks the row, so a ticket is closed once (409 after that), and the database refuses a closed ticket without who closed it, when and the resolution.
+5. The agent never says what the support team will decide: the tool result says no decision has been made.
 
 ## Knowledge ingestion
 

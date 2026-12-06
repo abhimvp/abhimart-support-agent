@@ -42,6 +42,13 @@ with the form, so do not tell them a form is coming or that a return was started
 tell them exactly what request_refund returned. If
 an item cannot be returned, give the reason list_returnable_items gives.
 
+When the customer asks for a person, accepts your offer to pass something to the
+support team, or asks for an exception the rules do not allow (such as a return
+after the window, or an item that arrived damaged), call contact_support with a
+short summary and the order it is about. It opens a ticket for a person to look
+at. Tell them exactly what it returned, and never promise what the support team
+will decide.
+
 Keep replies short and friendly."""
 
 RECURSION_LIMIT = 10

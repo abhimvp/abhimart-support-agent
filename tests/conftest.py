@@ -72,8 +72,9 @@ def db():
 def stand_in_agent(state):
     """Replaces the model: a message that is an order number asks to cancel that
     order, "refund 1047:4 1047:5" starts a return with those order:product items
-    suggested ("refund" alone suggests none), any other message is echoed, and a
-    tool result is repeated as the reply."""
+    suggested ("refund" alone suggests none), "support 1043" opens a support ticket
+    about that order ("support" alone, about none), any other message is echoed,
+    and a tool result is repeated as the reply."""
     last = state["messages"][-1]
     if isinstance(last, ToolMessage):
         return {"messages": [AIMessage(last.content)]}
@@ -88,6 +89,18 @@ def stand_in_agent(state):
                 ]
             },
             "id": f"call-refund-{len(state['messages'])}",
+        }
+        return {"messages": [AIMessage("", tool_calls=[call])]}
+    if last.content.split()[:1] == ["support"]:
+        words = last.content.split()
+        call = {
+            "name": "contact_support",
+            "args": {
+                "topic": "refund_exception",
+                "summary": "The customer wants a person to look at this.",
+                "order_id": int(words[1]) if len(words) > 1 else None,
+            },
+            "id": f"call-support-{len(state['messages'])}",
         }
         return {"messages": [AIMessage("", tool_calls=[call])]}
     if not last.content.isdigit():
@@ -105,7 +118,14 @@ def stand_in_graph(db, monkeypatch):
         StateGraph(MessagesState)
         .add_node("agent", stand_in_agent)
         .add_node(
-            "tools", ToolNode([agent_tools.cancel_order, agent_tools.request_refund])
+            "tools",
+            ToolNode(
+                [
+                    agent_tools.cancel_order,
+                    agent_tools.request_refund,
+                    agent_tools.contact_support,
+                ]
+            ),
         )
         .add_edge(START, "agent")
         .add_conditional_edges("agent", tools_condition)

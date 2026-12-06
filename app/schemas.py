@@ -215,3 +215,39 @@ class RejectRequest(BaseModel):
     reason: Annotated[
         str, StringConstraints(strip_whitespace=True, min_length=3, max_length=500)
     ]
+
+
+TicketStatus = Literal["open", "closed"]
+
+
+class TicketRead(BaseModel):
+    """A ticket as the customer sees it: what it is about and the answer, but not
+    which staff member closed it."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    status: TicketStatus
+    topic: str
+    order_id: int | None
+    summary: str
+    created_at: datetime
+    closed_at: datetime | None
+    resolution: str | None
+
+
+class StaffTicketRead(TicketRead):
+    """A ticket as staff see it: also whose it is, the customer's own words copied
+    from the conversation, and who closed it."""
+
+    customer: CustomerRead
+    customer_messages: str
+    closer: StaffMemberRead | None
+
+
+class CloseTicketRequest(BaseModel):
+    # Shown to the customer, so it must say something.
+    resolution: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=3, max_length=1000)
+    ]
+

@@ -16,7 +16,7 @@ from app.auth import (
     create_access_token,
     verify_password,
 )
-from app.models import Customer, Order, Refund, StaffMember
+from app.models import Customer, Order, Refund, StaffMember, SupportTicket
 from app.db import engine, get_session
 from app.order_service import (
     OrderNotCancellable,
@@ -34,10 +34,19 @@ from app.refund_review import (
     list_customer_refunds,
     list_refunds,
 )
+from app.support_service import (
+    TicketAlreadyClosed,
+    TicketNotFound,
+    close_ticket,
+    get_ticket,
+    list_customer_tickets,
+    list_tickets,
+)
 from app.config import settings
 from app.schemas import (
     ChatRequest,
     ChatResponse,
+    CloseTicketRequest,
     CustomerRead,
     LoginRequest,
     OrderRead,
@@ -47,6 +56,9 @@ from app.schemas import (
     RejectRequest,
     StaffMemberRead,
     StaffRefundRead,
+    StaffTicketRead,
+    TicketRead,
+    TicketStatus,
     Token,
 )
 from app.agent import build_graph
@@ -129,6 +141,16 @@ def my_refunds(
     """The logged-in customer's refunds, newest first, with each decision and,
     for a rejection, the reason."""
     return list_customer_refunds(session, customer_id)
+
+
+@app.get("/tickets", response_model=list[TicketRead])
+def my_tickets(
+    customer_id: CurrentCustomer,
+    session: Annotated[Session, Depends(get_session)],
+) -> list[SupportTicket]:
+    """The logged-in customer's support tickets, newest first, with the answer
+    once a ticket is closed."""
+    return list_customer_tickets(session, customer_id)
 
 
 # What to tell the customer when their answer cannot be used.
@@ -344,3 +366,45 @@ def reject_refund(
 ) -> Refund:
     """Reject a refund waiting for review, with a reason the customer is shown."""
     return decide(session, refund_id, staff_id, approve=False, reason=body.reason)
+
+
+@app.get("/staff/tickets", response_model=list[StaffTicketRead])
+def staff_tickets(
+    staff_id: CurrentStaff,
+    session: Annotated[Session, Depends(get_session)],
+    ticket_status: Annotated[TicketStatus, Query(alias="status")] = "open",
+) -> list[SupportTicket]:
+    """Support tickets with this status, oldest first."""
+    return list_tickets(session, ticket_status)
+
+
+@app.get("/staff/tickets/{ticket_id}", response_model=StaffTicketRead)
+def staff_ticket(
+    ticket_id: int,
+    staff_id: CurrentStaff,
+    session: Annotated[Session, Depends(get_session)],
+) -> SupportTicket:
+    try:
+        return get_ticket(session, ticket_id)
+    except TicketNotFound:
+        raise HTTPException(status_code=404, detail="ticket not found")
+
+
+@app.post("/staff/tickets/{ticket_id}/close", response_model=StaffTicketRead)
+def staff_close_ticket(
+    ticket_id: int,
+    body: CloseTicketRequest,
+    staff_id: CurrentStaff,
+    session: Annotated[Session, Depends(get_session)],
+) -> SupportTicket:
+    """Close an open ticket with a resolution the customer is shown. Only once."""
+    existing_staff(session, staff_id)
+    try:
+        ticket = close_ticket(session, ticket_id, staff_id, body.resolution)
+    except TicketNotFound:
+        raise HTTPException(status_code=404, detail="ticket not found")
+    except TicketAlreadyClosed:
+        raise HTTPException(status_code=409, detail="ticket is already closed")
+    session.commit()
+    return ticket
+

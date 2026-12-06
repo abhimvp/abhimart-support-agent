@@ -11,6 +11,7 @@ from sqlalchemy import (
     String,
     Text,
     func,
+    text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -226,3 +227,52 @@ class RefundItem(Base):
     @property
     def product_name(self) -> str:
         return self.order_item.product.name
+
+
+class SupportTicket(Base):
+    """A case handed to the support team, by the agent or later by other channels.
+
+    The customer's own words are copied by code from the conversation, so staff
+    always see what was actually said, next to the agent's short summary.
+    """
+
+    __tablename__ = "support_tickets"
+    __table_args__ = (
+        CheckConstraint("status IN ('open', 'closed')", name="ck_support_tickets_status"),
+        CheckConstraint(
+            "topic IN ('refund_exception', 'damaged_item', 'delivery_problem', 'other')",
+            name="ck_support_tickets_topic",
+        ),
+        # A closed ticket says who closed it, when, and what the customer is told.
+        CheckConstraint(
+            "(status = 'closed') = "
+            "(closed_by IS NOT NULL AND closed_at IS NOT NULL AND resolution IS NOT NULL)",
+            name="ck_support_tickets_closed",
+        ),
+        # At most one open ticket per conversation, even under concurrent requests.
+        Index(
+            "uq_support_tickets_open_conversation",
+            "conversation",
+            unique=True,
+            postgresql_where=text("status = 'open'"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    customer_id: Mapped[int] = mapped_column(ForeignKey("customers.id"), index=True)
+    # The conversation it came from (its checkpoint key), so a duplicate is found.
+    conversation: Mapped[str] = mapped_column(String(100))
+    order_id: Mapped[int | None] = mapped_column(ForeignKey("orders.id"))
+    topic: Mapped[str] = mapped_column(String(30))
+    summary: Mapped[str] = mapped_column(Text)  # written by the agent
+    customer_messages: Mapped[str] = mapped_column(Text)  # copied by code
+    status: Mapped[str] = mapped_column(String(10))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    closed_by: Mapped[int | None] = mapped_column(ForeignKey("staff_members.id"))
+    resolution: Mapped[str | None] = mapped_column(Text)  # shown to the customer
+
+    customer: Mapped["Customer"] = relationship()
+    closer: Mapped["StaffMember | None"] = relationship()

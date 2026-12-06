@@ -13,6 +13,7 @@ from app.models import (
     Product,
     Refund,
     StaffMember,
+    SupportTicket,
 )
 
 ASHA_ADDRESS = "12 Lake Rd, Austin, TX"
@@ -176,6 +177,9 @@ def seed(session: Session) -> None:
     # inconsistent. This runs in the caller's transaction, together with the merges.
     seeded_orders = [row.id for row in rows if isinstance(row, Order)]
     seeded_customers = [row.id for row in rows if isinstance(row, Customer)]
+    session.execute(
+        delete(SupportTicket).where(SupportTicket.customer_id.in_(seeded_customers))
+    )
     # Their refund items go with them (ON DELETE CASCADE).
     session.execute(delete(Refund).where(Refund.customer_id.in_(seeded_customers)))
     session.execute(delete(OrderEvent).where(OrderEvent.order_id.in_(seeded_orders)))

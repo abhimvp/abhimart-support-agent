@@ -1,5 +1,7 @@
 import json
+from typing import Literal
 
+from langchain_core.messages import HumanMessage
 from langchain_core.tools import tool
 from langgraph.prebuilt import ToolRuntime
 from langgraph.types import interrupt
@@ -26,6 +28,7 @@ from app.order_service import (
 from app.order_service import request_refund as create_refund
 from app.refund_policy import NotRefundable
 from app.schemas import OrderRead
+from app.support_service import MAX_OPEN_TICKETS, TooManyOpenTickets, open_ticket
 
 
 @tool
@@ -342,6 +345,90 @@ def search_help_center(question: str) -> str:
     return "\n\n".join(f"[{result.slug}]\n{result.section}" for result in results)
 
 
+CUSTOMER_MESSAGES_KEPT = 5
+CUSTOMER_MESSAGE_LIMIT = 1000
+
+
+def customer_words(messages: list) -> str:
+    """The customer's own last messages, copied as they wrote them, so the ticket
+    never depends on the model's retelling."""
+    said = [m.text for m in messages if isinstance(m, HumanMessage)]
+    return "\n\n".join(
+        text[:CUSTOMER_MESSAGE_LIMIT] for text in said[-CUSTOMER_MESSAGES_KEPT:]
+    )
+
+
+def ticket_for_agent(
+    session: Session,
+    customer_id: int,
+    conversation: str,
+    topic: str,
+    summary: str,
+    messages: list,
+    order_id: int | None,
+) -> str:
+    """Opens the ticket and says what happened, in words the model can relay.
+    Kept apart from the tool so tests can run it. The caller commits."""
+    try:
+        result = open_ticket(
+            session,
+            customer_id,
+            conversation,
+            topic,
+            summary,
+            customer_words(messages),
+            order_id,
+        )
+    except OrderNotFound:
+        return "This customer has no order with that number. No ticket was opened."
+    except TooManyOpenTickets:
+        return (
+            f"This customer already has {MAX_OPEN_TICKETS} open tickets, so no new "
+            "one was opened. The support team will answer those first."
+        )
+    if result.already_open:
+        return (
+            f"Ticket {result.ticket.id} is already open for this conversation, so no "
+            "new one was opened. The support team will see it."
+        )
+    return (
+        f"Ticket {result.ticket.id} was opened. A person from the support team will "
+        "look at it, and the customer can see its status and the answer under their "
+        "support tickets. No decision has been made yet, and nothing else was changed."
+    )
+
+
+@tool
+def contact_support(
+    topic: Literal["refund_exception", "damaged_item", "delivery_problem", "other"],
+    summary: str,
+    runtime: ToolRuntime,
+    order_id: int | None = None,
+) -> str:
+    """Hand the case to a person on the support team by opening a ticket. Use it
+    when the customer asks for a person, accepts your offer to pass something on,
+    or asks for an exception the rules do not allow, such as a return after the
+    window or an item that arrived damaged. summary is one or two sentences for the
+    support team on what the customer wants. order_id is the order it is about, if
+    any. The customer's own messages are attached automatically."""
+    configurable = runtime.config.get("configurable", {})
+    customer_id = configurable.get("customer_id")
+    if customer_id is None:
+        return "The customer is not logged in, so no ticket can be opened."
+    with SessionLocal() as session:
+        message = ticket_for_agent(
+            session,
+            customer_id,
+            configurable.get("thread_id", ""),
+            topic,
+            summary,
+            runtime.state["messages"],
+            order_id,
+        )
+        session.commit()
+    return message
+
+
 TOOLS = [
     lookup_order,
     list_orders,
@@ -349,4 +436,5 @@ TOOLS = [
     cancel_order,
     list_returnable_items,
     request_refund,
+    contact_support,
 ]
