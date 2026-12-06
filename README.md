@@ -3,7 +3,11 @@
 [![tests](https://github.com/abhimvp/abhimart-support-agent/actions/workflows/tests.yml/badge.svg)](https://github.com/abhimvp/abhimart-support-agent/actions/workflows/tests.yml)
 [![frontend](https://github.com/abhimvp/abhimart-support-agent/actions/workflows/frontend.yml/badge.svg)](https://github.com/abhimvp/abhimart-support-agent/actions/workflows/frontend.yml)
 
-An AI customer support agent for an online store, with a React web app, built eval-first: every change was measured before and after, and each one has a [run note](docs/agent-runs/) explaining why.
+An AI customer support agent for an online store, with a React web app, built step by step toward production standards.
+
+- **The model decides, code enforces.** Gemini decides what to do. The code around it controls what it sees, which tools it can use and what it is allowed to change.
+- **Anything that must be guaranteed is enforced in code, not asked for in the prompt.** Whose data it reads, refund amounts and confirmation before any change all live in code the model cannot talk its way past.
+- **Every failure becomes a fix that is measured.** Evals graded on the database find a failure, the rule moves from the prompt into code, and the same evals run again. Each step has a [run note](docs/agent-runs/) with the numbers before and after. See [how it has evolved](#how-it-has-evolved) and the [roadmap](#roadmap).
 
 ![Asking about recent orders, then cancelling order 1046 with the Confirm button while the My orders panel updates](docs/demo.gif)
 
