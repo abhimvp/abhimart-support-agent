@@ -290,8 +290,13 @@ def request_refund(items: list[ItemRef], runtime: ToolRuntime) -> str:
             ],
         }
     )
+    # Each result says what the customer did. The model never sees the form, so
+    # without this it tells them a form is coming after it has closed.
     if not picked:
-        return "The customer chose not to return anything. Nothing was changed."
+        return (
+            "The customer closed the return form without choosing any items. "
+            "Nothing was changed."
+        )
 
     # Only items that were offered: a crafted request cannot add others.
     offered = {(item.order_id, item.product_id) for item in returnable}
@@ -311,14 +316,20 @@ def request_refund(items: list[ItemRef], runtime: ToolRuntime) -> str:
         {"action": "request_refund", "refund": quote_for_customer(quote)}
     )
     if confirmed is not True:
-        return "The customer chose not to request the refund. Nothing was changed."
+        return (
+            "The customer picked items in the return form, saw the amount and "
+            "chose not to request the refund. Nothing was changed."
+        )
 
     # create_refund checks everything again under the orders' row locks, so a
     # change during the pauses is caught.
     with SessionLocal() as session:
         message = refund_for_agent(session, customer_id, selections)
         session.commit()
-    return message
+    return (
+        "The customer picked the items in the return form and confirmed the "
+        f"amount. {message}"
+    )
 
 
 @tool

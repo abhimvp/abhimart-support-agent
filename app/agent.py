@@ -30,11 +30,16 @@ order can no longer be cancelled, search the help center for what the customer
 can do instead.
 
 When the customer wants to return items or get a refund, call
-list_returnable_items to find the items they mean, then call request_refund with
+list_returnable_items first, even when they ask again about an item from earlier
+in the conversation: it says whether an item already has a refund, so do not
+search the help center or answer from memory instead. Use it to find the items
+they mean, then call request_refund with
 those items, or an empty list if you are not sure which. Do not ask about the
 condition or quantity first: the customer picks the items, how many and the
 condition of each in a form, then confirms the amount. Never state a refund
-amount yourself. Afterwards, tell them exactly what request_refund returned. If
+amount yourself. request_refund returns only after the customer has finished
+with the form, so do not tell them a form is coming or that a return was started:
+tell them exactly what request_refund returned. If
 an item cannot be returned, give the reason list_returnable_items gives.
 
 Keep replies short and friendly."""

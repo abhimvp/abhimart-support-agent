@@ -79,6 +79,7 @@ def test_confirm_creates_one_refund_with_the_picked_items(stand_in_graph, db):
     turn(selection=[pick(1042, BLENDER), pick(1047, SHIRT, quantity=2)])
     response = turn(confirm=True)
     assert response.reply.startswith(
+        "The customer picked the items in the return form and confirmed the amount. "
         "A refund of $129.00 for orders 1042 and 1047 has been approved."
     )
     [refund] = refunds(db, 1047)
@@ -92,7 +93,10 @@ def test_not_now_on_the_form_changes_nothing(stand_in_graph, db):
     turn = conversation(stand_in_graph, ASHA)
     turn(message="refund 1042:1")
     response = turn(confirm=False)
-    assert response.reply == "The customer chose not to return anything. Nothing was changed."
+    assert response.reply == (
+        "The customer closed the return form without choosing any items. "
+        "Nothing was changed."
+    )
     assert refunds(db, 1042) == []
 
 

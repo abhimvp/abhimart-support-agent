@@ -83,12 +83,19 @@ def target(inputs: dict) -> dict:
         "faithful": verdict.faithful if verdict else None,
         "unsupported_claims": verdict.unsupported_claims if verdict else [],
         "orders": state,
+        "form": run.form,
+        "last_tools": run.last_tools,
     }
 
 
 def passed(outputs: dict, reference_outputs: dict) -> dict:
     problems = find_problems(
-        reference_outputs, outputs["tools"], outputs["reply"], outputs.get("orders")
+        reference_outputs,
+        outputs["tools"],
+        outputs["reply"],
+        outputs.get("orders"),
+        outputs.get("form"),
+        outputs.get("last_tools"),
     )
     return {"key": "passed", "score": not problems, "comment": "; ".join(problems)}
 
@@ -164,10 +171,14 @@ if __name__ == "__main__":
     USE_MEMORY = not args.no_memory
 
     sync_dataset()
+    # Cases removed from cases.json stay in the dataset, so older experiments
+    # still show them, but they are not run again.
+    current = {case["id"] for case in CASES}
     examples = [
         example
         for example in client.list_examples(dataset_name=DATASET_NAME)
-        if not args.categories or example.outputs["category"] in args.categories
+        if example.outputs["id"] in current
+        and (not args.categories or example.outputs["category"] in args.categories)
     ]
     results = client.evaluate(
         target,

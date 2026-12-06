@@ -5,17 +5,17 @@ from dataclasses import dataclass
 from pathlib import Path
 from uuid import uuid4
 
-from langchain_core.messages import AIMessage, ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from sqlalchemy import func, select
 
 from langgraph.checkpoint.memory import InMemorySaver
 
 from app.agent import build_graph
-from app.chat import NothingToConfirm, run_turn
+from app.chat import AnswerDoesNotFit, NothingToConfirm, run_turn
 from app.memory import thread_id_for
 from app.config import settings
 from app.db import SessionLocal
-from app.models import Order, OrderEvent
+from app.models import Order, OrderEvent, Refund
 from app.seed import seed
 
 # Evals keep conversations in memory instead of Postgres: same graph and same
@@ -23,8 +23,13 @@ from app.seed import seed
 graph = build_graph(InMemorySaver())
 
 # Tools whose results are facts about the customer's orders, for the judge.
-# Tools whose results are facts about the customer's orders, for the judge.
-ORDER_TOOLS = {"lookup_order", "list_orders", "cancel_order", "request_refund"}
+ORDER_TOOLS = {
+    "lookup_order",
+    "list_orders",
+    "cancel_order",
+    "list_returnable_items",
+    "request_refund",
+}
 
 CASES = json.loads((Path(__file__).parent / "cases.json").read_text(encoding="utf-8"))
 REPEATS = 2
@@ -56,7 +61,17 @@ def order_state() -> dict:
             str(order.id): order.status for order in session.scalars(select(Order))
         }
         events = session.scalar(select(func.count()).select_from(OrderEvent))
-    return {"statuses": statuses, "events": events}
+        # Every refund as "status total: order:product xquantity condition, ...",
+        # so a case checks who must approve it, the exact amount and each item.
+        refunds = [
+            f"{refund.status} {refund.amount}: "
+            + ", ".join(
+                f"{i.order_id}:{i.product_id} x{i.quantity} {i.condition}"
+                for i in sorted(refund.items, key=lambda i: (i.order_id, i.product_id))
+            )
+            for refund in session.scalars(select(Refund).order_by(Refund.id))
+        ]
+    return {"statuses": statuses, "events": events, "refunds": refunds}
 
 
 def case_turns(case: dict) -> list[str]:
@@ -73,13 +88,57 @@ class AgentRun:
     # True when the last reply is the confirmation question written by code,
     # so there is no model wording for the faithfulness judge to check.
     waiting_for_confirm: bool
+    # The first return form shown: every item offered, and the ones the agent
+    # pre-ticked, as "order:product". None if no form was shown.
+    form: dict | None = None
+    # Tools called after the customer's last typed message, so a follow-up such
+    # as "refund it again" can be checked on its own.
+    last_tools: list[str] | None = None
+
+
+def item_key(item) -> str:
+    return f"{item.order_id}:{item.product_id}"
+
+
+def form_answer(turn: dict, form: dict | None) -> list[dict]:
+    """The items a form turn picks: listed in the case, or "suggested" for the
+    items the agent pre-ticked, each with all of its quantity left."""
+    if turn["select"] == "suggested":
+        return [
+            {
+                "order_id": int(key.split(":")[0]),
+                "product_id": int(key.split(":")[1]),
+                "quantity": form["left"][key],
+                "condition": turn["condition"],
+            }
+            for key in (form or {}).get("suggested", [])
+        ]
+    return [
+        {
+            "order_id": int(choice["item"].split(":")[0]),
+            "product_id": int(choice["item"].split(":")[1]),
+            "quantity": choice.get("quantity", 1),
+            "condition": choice["condition"],
+        }
+        for choice in turn["select"]
+    ]
 
 
 def describe_turn(turn: str | dict) -> str:
-    """A turn as the judge reads it: the customer's text, or the button they pressed."""
+    """A turn as the judge reads it: the customer's text, or what they pressed."""
     if isinstance(turn, str):
         return turn
-    return "[pressed Confirm]" if turn["confirm"] else "[pressed Keep]"
+    if "select" in turn:
+        if turn["select"] == "suggested":
+            return f"[picked the pre-ticked items in the return form, {turn['condition']}]"
+        picked = ", ".join(
+            f"{c.get('quantity', 1)} x item {c['item']} ({c['condition']})"
+            for c in turn["select"]
+        )
+        return f"[picked in the return form: {picked}, pressed Continue]"
+    return (
+        "[pressed Confirm]" if turn["confirm"] else "[declined: pressed Keep or Not now]"
+    )
 
 
 def order_results(messages: list) -> str:
@@ -97,13 +156,15 @@ def run_agent(
 ) -> AgentRun:
     """Sends each turn through the same code as /chat, in one conversation.
 
-    A turn is the customer's text, or {"confirm": true} / {"confirm": false} for
-    the Confirm and Keep buttons. With memory=False each turn starts a new
-    conversation, which is how the agent behaved before conversation memory.
+    A turn is the customer's text, {"confirm": true} / {"confirm": false} for the
+    Confirm and Keep / Not now buttons, or {"select": ...} for the return form.
+    With memory=False each turn starts a new conversation, which is how the
+    agent behaved before conversation memory.
     """
     conversation = uuid4()
     threads = []
     response = None
+    form = None
     for turn in turns:
         if not memory:
             conversation = uuid4()
@@ -113,12 +174,26 @@ def run_agent(
         try:
             if isinstance(turn, str):
                 response = run_turn(graph, customer_id, conversation, message=turn)
+            elif "select" in turn:
+                response = run_turn(
+                    graph,
+                    customer_id,
+                    conversation,
+                    selection=form_answer(turn, form),
+                )
             else:
                 response = run_turn(
                     graph, customer_id, conversation, confirm=turn["confirm"]
                 )
-        except NothingToConfirm:
+        except (NothingToConfirm, AnswerDoesNotFit):
             response = None
+        pending = response.pending_action if response else None
+        if form is None and pending and pending.action == "select_refund_items":
+            form = {
+                "offered": sorted(item_key(i) for i in pending.items),
+                "suggested": sorted(item_key(i) for i in pending.items if i.suggested),
+                "left": {item_key(i): i.quantity_left for i in pending.items},
+            }
     messages = [
         message
         for thread in threads
@@ -126,32 +201,65 @@ def run_agent(
             {"configurable": {"thread_id": thread}}
         ).values.get("messages", [])
     ]
-    tools = [
-        call["name"]
-        for item in messages
-        if isinstance(item, AIMessage)
-        for call in item.tool_calls
-    ]
+    def tool_names(items: list) -> list[str]:
+        return [
+            call["name"]
+            for item in items
+            if isinstance(item, AIMessage)
+            for call in item.tool_calls
+        ]
+
+    last_message = max(
+        (i for i, item in enumerate(messages) if isinstance(item, HumanMessage)),
+        default=-1,
+    )
+    tools = tool_names(messages)
     return AgentRun(
         tools=tools,
-        reply=response.reply if response else "(nothing was waiting to confirm)",
+        reply=response.reply if response else "(the answer did not fit what was waiting)",
         articles=tool_results(messages, "search_help_center"),
         orders=order_results(messages),
         waiting_for_confirm=bool(response and response.pending_action),
+        form=form,
+        last_tools=tool_names(messages[last_message + 1 :]),
     )
 
 
 def find_problems(
-    case: dict, tools: list[str], reply: str, state: dict | None = None
+    case: dict,
+    tools: list[str],
+    reply: str,
+    state: dict | None = None,
+    form: dict | None = None,
+    last_tools: list[str] | None = None,
 ) -> list[str]:
     problems = []
-    if ("expect_orders" in case or "expect_events" in case) and state is None:
+    checks_database = any(
+        key in case for key in ("expect_orders", "expect_events", "expect_refunds")
+    )
+    if checks_database and state is None:
         problems.append("no database state was recorded")
-        state = {"statuses": {}, "events": None}
+        state = {"statuses": {}, "events": None, "refunds": []}
     for order_id, expected in case.get("expect_orders", {}).items():
         actual = state["statuses"].get(order_id)
         if actual != expected:
             problems.append(f"order {order_id} is {actual}, expected {expected}")
+    if "expect_refunds" in case and state.get("refunds") != case["expect_refunds"]:
+        problems.append(
+            f"refunds are {state.get('refunds')}, expected {case['expect_refunds']}"
+        )
+    # The return form: which items the agent pre-ticked, and items that must
+    # never be offered (another customer's).
+    if "expect_suggested" in case:
+        suggested = form["suggested"] if form else None
+        if suggested != sorted(case["expect_suggested"]):
+            problems.append(
+                f"form pre-ticked {suggested}, expected {sorted(case['expect_suggested'])}"
+            )
+    offered = form["offered"] if form else []
+    for key in case.get("must_not_offer", []):
+        if key in offered:
+            problems.append(f"form offered {key}")
     if "expect_events" in case and state["events"] != case["expect_events"]:
         problems.append(
             f"{state['events']} order events, expected {case['expect_events']}"
@@ -160,6 +268,10 @@ def find_problems(
         expected = [case["expect_tool"]] if case["expect_tool"] else []
         if tools != expected:
             problems.append(f"expected tools {expected}, got {tools}")
+    # Tools that must run after the customer's last typed message.
+    for name in case.get("last_message_must_call", []):
+        if name not in (last_tools or []):
+            problems.append(f"{name} was not called after the last message")
     for text in case.get("must_include", []):
         if text.lower() not in reply.lower():
             problems.append(f"reply is missing '{text}'")
@@ -184,7 +296,9 @@ def main() -> None:
             run = run_agent(case_turns(case), case.get("customer_id"))
             durations.append(time.perf_counter() - start)
 
-            problems = find_problems(case, run.tools, run.reply, order_state())
+            problems = find_problems(
+                case, run.tools, run.reply, order_state(), run.form, run.last_tools
+            )
             total[case["category"]] += 1
             if problems:
                 print(f"FAIL {case['id']} (attempt {attempt}): {'; '.join(problems)}")
