@@ -1,14 +1,20 @@
 import { useState, type SubmitEvent } from "react";
-import { api } from "./api/client";
-import type { components } from "./api/schema";
 
-type Customer = components["schemas"]["CustomerRead"];
+type Account = { name: string };
 
-type Props = {
-  onLogin: (customer: Customer) => void;
+// What a login request returned: the account, or the HTTP status if it failed.
+export type LogInResult<T> = { account?: T; status: number };
+
+type Props<T extends Account> = {
+  title: string;
+  hint: string;
+  logIn: (email: string, password: string) => Promise<LogInResult<T>>;
+  onLogin: (account: T) => void;
 };
 
-const Login = ({ onLogin }: Props) => {
+// The same form for customers and staff; each passes the request for its own
+// login route, so the two never share an endpoint or a cookie.
+const Login = <T extends Account>({ title, hint, logIn, onLogin }: Props<T>) => {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -20,14 +26,12 @@ const Login = ({ onLogin }: Props) => {
     setError(null);
 
     // The server sets an httpOnly cookie; the token never reaches this code.
-    const { data, response } = await api.POST("/auth/session", {
-      body: { email, password },
-    });
+    const { account, status } = await logIn(email, password);
 
     setBusy(false);
-    if (data) {
-      onLogin(data);
-    } else if (response.status === 401) {
+    if (account) {
+      onLogin(account);
+    } else if (status === 401) {
       setError("Wrong email or password.");
     } else {
       setError("Could not log in. Is the API running?");
@@ -36,7 +40,7 @@ const Login = ({ onLogin }: Props) => {
 
   return (
     <main className="login">
-      <h1>abhimart support</h1>
+      <h1>{title}</h1>
       <form onSubmit={handleSubmit}>
         <label>
           Email
@@ -61,7 +65,7 @@ const Login = ({ onLogin }: Props) => {
           {busy ? "Logging in…" : "Log in"}
         </button>
       </form>
-      <p className="hint">Sample account: asha@example.com / asha-dev-pass</p>
+      <p className="hint">{hint}</p>
     </main>
   );
 };

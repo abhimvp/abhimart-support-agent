@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from fastapi.security import OAuth2PasswordRequestForm
 from app.auth import (
     SESSION_COOKIE,
+    STAFF_SESSION_COOKIE,
     CurrentCustomer,
     CurrentStaff,
     create_access_token,
@@ -286,6 +287,30 @@ def staff_login(
     return Token(
         access_token=create_access_token(staff.id, role="staff"), token_type="bearer"
     )
+
+
+@app.post("/staff/session", response_model=StaffMemberRead)
+def start_staff_session(
+    body: LoginRequest,
+    response: Response,
+    session: Annotated[Session, Depends(get_session)],
+) -> StaffMember:
+    """For the web app's staff screen: the staff token in its own httpOnly cookie,
+    never in the body."""
+    staff = authenticate(session, body.email, body.password, model=StaffMember)
+    response.set_cookie(
+        STAFF_SESSION_COOKIE,
+        create_access_token(staff.id, role="staff"),
+        max_age=settings.jwt_expire_minutes * 60,
+        **COOKIE_FLAGS,
+    )
+    return staff
+
+
+@app.delete("/staff/session", status_code=status.HTTP_204_NO_CONTENT)
+def end_staff_session(response: Response) -> None:
+    """Logs the staff screen out by deleting its cookie."""
+    response.delete_cookie(STAFF_SESSION_COOKIE, **COOKIE_FLAGS)
 
 
 @app.get("/staff/me", response_model=StaffMemberRead)

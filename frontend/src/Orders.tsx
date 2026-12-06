@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "./api/client";
 import type { components } from "./api/schema";
+import Requests from "./Requests";
 
 type Order = components["schemas"]["OrderRead"];
 
@@ -61,6 +62,7 @@ const Orders = ({ refreshKey, onUnauthorized }: Props) => {
           </li>
         ))}
       </ul>
+      <Requests refreshKey={refreshKey} onUnauthorized={onUnauthorized} />
     </aside>
   );
 };

@@ -51,10 +51,16 @@ def decode_access_token(token: str) -> tuple[Role, int]:
 
 
 SESSION_COOKIE = "abhimart_session"
+# Staff get their own cookie, so a browser logged in as both keeps them apart, and
+# each route reads only the cookie for its role.
+STAFF_SESSION_COOKIE = "abhimart_staff_session"
 
 # auto_error=False: a missing token is not an error yet, because the other one may be there.
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/login", auto_error=False)
 cookie_scheme = APIKeyCookie(name=SESSION_COOKIE, auto_error=False)
+staff_cookie_scheme = APIKeyCookie(
+    name=STAFF_SESSION_COOKIE, scheme_name="StaffCookie", auto_error=False
+)
 # A second login in /docs, for the staff routes.
 staff_oauth2_scheme = OAuth2PasswordBearer(
     tokenUrl="staff/login", scheme_name="StaffLogin", auto_error=False
@@ -93,10 +99,11 @@ def get_current_customer_id(
 
 def get_current_staff_id(
     bearer: Annotated[str | None, Depends(staff_oauth2_scheme)],
+    cookie: Annotated[str | None, Depends(staff_cookie_scheme)],
 ) -> int:
-    """The staff member from the Bearer header. Customer tokens are refused.
-    The web app's staff screen (F5) will add its own cookie."""
-    return subject_for_role(bearer, "staff")
+    """The staff member from the Bearer header (API clients, /docs) or the staff
+    session cookie (the web app's staff screen). Customer tokens are refused."""
+    return subject_for_role(bearer or cookie, "staff")
 
 
 CurrentCustomer = Annotated[int, Depends(get_current_customer_id)]

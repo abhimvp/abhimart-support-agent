@@ -37,6 +37,7 @@ Useful pages while the API is running:
 
 | URL | Purpose |
 | --- | --- |
+| http://localhost:5173/staff | The staff screen: refunds to review and support tickets (log in as Sam, below) |
 | http://127.0.0.1:8000/docs | Interactive API documentation |
 | http://127.0.0.1:8000/health | Liveness: is the app running? |
 | http://127.0.0.1:8000/health/ready | Readiness: can the app reach the database? |
@@ -55,6 +56,8 @@ Staff log in separately, to review refunds over $200. In `/docs`, use the **Staf
 | Staff member | Email | Password |
 | --- | --- | --- |
 | 1 Sam Lee | `sam@staff.example.com` | `sam-staff-pass` |
+
+The web app's staff screen is at http://localhost:5173/staff. It logs in with `POST /staff/session` (JSON `email` and `password`), which sets its own httpOnly cookie, and `DELETE /staff/session` logs out.
 
 There are two ways to log in. Both give the same 30-minute token, and every protected route accepts either:
 

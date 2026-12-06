@@ -62,12 +62,13 @@ flowchart LR
     vite -- "proxy, /api removed" --> api
 ```
 
-1. `frontend/` is a React and TypeScript app built with Vite. Its main components are `Login`, `Chat` and the `Orders` panel beside the chat.
+1. `frontend/` is a React and TypeScript app built with Vite. Its main components are `Login`, `Chat` and the `Orders` panel beside the chat. `/staff` loads the support team's screen (`src/staff/`) instead; which screen loads decides nothing about access, because the API checks the role on every request.
 2. In development, Vite forwards every `/api/...` request to FastAPI with the `/api` prefix removed. The browser only ever talks to one origin, so there is no CORS setup and the session cookie is sent automatically.
 3. The API client is typed from FastAPI's OpenAPI schema (`pnpm api:types` writes `src/api/schema.d.ts`), so a field the backend renames or removes fails the TypeScript build. CI also fails if the committed types no longer match the backend.
 4. On load the app calls `GET /auth/me`; logging in calls `POST /auth/session`. The app never sees the token.
 5. Each chat turn calls `POST /chat/stream` and reads the Server-Sent Events with `fetch`: `token` events are appended to the agent's bubble, and the `done` event replaces it with the final reply. If an action is waiting it shows Confirm and Keep (cancel), the return form (`ReturnForm`: items, how many, condition), or Confirm and Not now (refund summary). Agent replies are rendered as Markdown with `react-markdown`, which does not render raw HTML.
-6. After every turn the Orders panel reloads `GET /orders`, so a cancel made through the agent shows up as a database change.
+6. After every turn the side panel reloads `GET /orders`, `GET /refunds` and `GET /tickets`, so a cancel or refund made through the agent shows up as a database change, and a staff decision or answer shows up with its reason.
+7. The staff screen logs in with `POST /staff/session`, which sets a separate httpOnly cookie (`abhimart_staff_session`), so one browser can be logged in as a customer and as staff, and each route reads only the cookie for its role. It has two tabs: refunds (a queue by status, then one refund with its items, fees, order history and the customer's other refunds, with Approve, or Reject with a reason) and support tickets (the agent's summary next to the customer's own words, closed with an answer). If someone else decided first, the API's 409 is shown and the queue reloads.
 
 ## Inside the agent loop
 

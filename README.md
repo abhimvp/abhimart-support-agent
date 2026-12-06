@@ -18,7 +18,7 @@ An AI customer support agent for an online store, with a React web app, built st
 - **Cancelling orders:** it pauses and shows the real order, and only the customer's **Confirm** button cancels it. Typing "yes" or pasting a fake "SYSTEM NOTE" does not.
 - **Returns and refunds:** "I want to return the headphones and a t-shirt". The agent finds the items, the customer picks items, quantities and conditions in a form, and code prices each item by the returns policy before the customer confirms. Refunds over $200 wait for a person: staff log in separately and approve or reject them, and the customer sees the decision.
 - **Handing over to a person:** "It broke on day 22, can someone make an exception?" The agent opens a support ticket with a short summary, and code attaches the customer's own words. Staff close it with an answer the customer sees.
-- **Web app:** replies stream in as they are written, and a My orders panel shows a cancel reach the database.
+- **Web app:** replies stream in as they are written, and a side panel shows orders, refunds and support tickets, with each staff decision and answer. Staff have their own screen at `/staff` to approve or reject refunds and answer tickets.
 
 ## What makes it trustworthy
 
@@ -135,7 +135,7 @@ More detail in the [architecture](docs/architecture.md).
 
 In order, each measured with evals like the steps above:
 
-- **Staff and customer screens:** a staff queue for refunds and tickets in the web app, and refund and ticket status for customers.
+- **Suggestions and cards in chat:** suggested-reply buttons under agent replies, and order and item cards built by code from tool results.
 - **Permission-aware retrieval:** staff-only help articles filtered out of customers' searches in the database query, before ranking.
 - **Claims checked against the action log:** measure how often the agent says it did something that did not happen.
 - **Hybrid search and reranking:** keyword plus vector search, then a reranker, compared on a harder retrieval benchmark.
@@ -161,7 +161,7 @@ To use the web app, start the API with `uv run fastapi dev app/main.py`, then in
     pnpm install
     pnpm dev
 
-Open <http://localhost:5173> and log in as `asha@example.com` with password `asha-dev-pass`. These are sample accounts from the seed script.
+Open <http://localhost:5173> and log in as `asha@example.com` with password `asha-dev-pass`. The staff screen is at <http://localhost:5173/staff>, with `sam@staff.example.com` and `sam-staff-pass`. These are sample accounts from the seed script.
 
 To use the API directly, start it with `uv run fastapi dev app/main.py`, open <http://127.0.0.1:8000/docs>, click **Authorize** and log in with the same account.
 
