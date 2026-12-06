@@ -7,13 +7,15 @@ from uuid import uuid4
 from sqlalchemy import select
 
 from app.chat import run_turn
-from app.models import Refund
+from app.models import Refund, RefundItem
 
 ASHA, BEN = 1001, 1002
 
 
 def refunds(db, order_id):
-    return db.scalars(select(Refund).where(Refund.order_id == order_id)).all()
+    return db.scalars(
+        select(Refund).where(Refund.items.any(RefundItem.order_id == order_id))
+    ).all()
 
 
 def conversation(graph, customer_id):
@@ -77,8 +79,23 @@ def test_second_request_reports_the_existing_refund(stand_in_graph, db):
     turn(confirm=True)
     response = turn(message="refund 1042 damaged")
     assert response.pending_action is None
-    assert "already has a refund of $89.00 that is approved" in response.reply
+    assert response.reply == (
+        "The Whirl 500 Blender from order 1042 already has a refund that is approved. "
+        "Nothing was changed."
+    )
     assert len(refunds(db, 1042)) == 1
+
+
+def test_a_whole_order_refund_covers_every_item(stand_in_graph, db):
+    """Until the customer can choose items, the tool refunds the whole order, each
+    item with its own fee: only the opened headphones pay one."""
+    turn = conversation(stand_in_graph, ASHA)
+    response = turn(message="refund 1047 opened")
+    assert response.pending_action.refund.amount == Decimal("153.52")
+    assert "$15.48 restocking fee" in response.reply
+    turn(confirm=True)
+    [refund] = refunds(db, 1047)
+    assert sorted((i.product_id, i.quantity) for i in refund.items) == [(4, 1), (5, 2)]
 
 
 def test_another_customers_order_is_not_found(stand_in_graph, db):

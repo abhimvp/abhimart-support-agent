@@ -37,7 +37,7 @@ def test_the_cookie_logs_requests_in(browser):
     log_in(browser)
     assert browser.get("/auth/me").json()["id"] == 1001
     ids = {order["id"] for order in browser.get("/orders").json()}
-    assert ids == {1042, 1043, 1045, 1046}
+    assert ids == {1042, 1043, 1045, 1046, 1047}
 
 
 def test_wrong_password_sets_no_cookie(browser):

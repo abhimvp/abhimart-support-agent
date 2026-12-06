@@ -34,7 +34,7 @@ def test_customer_cannot_read_another_customers_order(client, asha, ben):
 def test_customer_lists_only_own_orders(client, asha, ben):
     asha_orders = client.get("/orders", headers=asha).json()
     ben_orders = client.get("/orders", headers=ben).json()
-    assert sorted(order["id"] for order in asha_orders) == [1042, 1043, 1045, 1046]
+    assert sorted(order["id"] for order in asha_orders) == [1042, 1043, 1045, 1046, 1047]
     assert sorted(order["id"] for order in ben_orders) == [2001, 2002]
 
 

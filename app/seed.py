@@ -44,6 +44,18 @@ def seed(session: Session) -> None:
             category="general",
             price=Decimal("59.00"),
         ),
+        Product(
+            id=4,
+            name="Pulse Wireless Headphones",
+            category="electronics",
+            price=Decimal("129.00"),
+        ),
+        Product(
+            id=5,
+            name="Everyday Cotton T-Shirt",
+            category="general",
+            price=Decimal("20.00"),
+        ),
         Order(
             id=1042,
             customer_id=1001,
@@ -55,6 +67,20 @@ def seed(session: Session) -> None:
             placed_at=days_ago(6),
             shipped_at=days_ago(4),
             delivered_at=days_ago(2),
+        ),
+        # Two kinds of item, so a return can include some of them, or both with
+        # different conditions: opened headphones pay a fee, the T-shirts do not.
+        Order(
+            id=1047,
+            customer_id=1001,
+            status="delivered",
+            total=Decimal("169.00"),
+            shipping_address=ASHA_ADDRESS,
+            carrier="UPS",
+            tracking_number="1Z999AA10047",
+            placed_at=days_ago(7),
+            shipped_at=days_ago(6),
+            delivered_at=days_ago(4),
         ),
         Order(
             id=1043,
@@ -120,6 +146,8 @@ def seed(session: Session) -> None:
         OrderItem(order_id=1046, product_id=3, quantity=2, unit_price=Decimal("59.00")),
         OrderItem(order_id=2002, product_id=1, quantity=1, unit_price=Decimal("89.00")),
         OrderItem(order_id=1042, product_id=1, quantity=1, unit_price=Decimal("89.00")),
+        OrderItem(order_id=1047, product_id=4, quantity=1, unit_price=Decimal("129.00")),
+        OrderItem(order_id=1047, product_id=5, quantity=2, unit_price=Decimal("20.00")),
         OrderItem(order_id=1043, product_id=3, quantity=1, unit_price=Decimal("59.00")),
         OrderItem(
             order_id=1045, product_id=2, quantity=1, unit_price=Decimal("899.00")
@@ -132,7 +160,9 @@ def seed(session: Session) -> None:
     # an order reset to "processing" with an event saying it was cancelled would be
     # inconsistent. This runs in the caller's transaction, together with the merges.
     seeded_orders = [row.id for row in rows if isinstance(row, Order)]
-    session.execute(delete(Refund).where(Refund.order_id.in_(seeded_orders)))
+    seeded_customers = [row.id for row in rows if isinstance(row, Customer)]
+    # Their refund items go with them (ON DELETE CASCADE).
+    session.execute(delete(Refund).where(Refund.customer_id.in_(seeded_customers)))
     session.execute(delete(OrderEvent).where(OrderEvent.order_id.in_(seeded_orders)))
     for row in rows:
         session.merge(row)

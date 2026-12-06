@@ -1,5 +1,4 @@
 import json
-from datetime import datetime, timezone
 from typing import Literal
 
 from langchain_core.tools import tool
@@ -10,18 +9,19 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.db import SessionLocal
 from app.knowledge_service import search_articles
+from app.models import Order, Refund
 from app.order_service import (
     CANCELLABLE_STATUSES,
     OrderNotCancellable,
     OrderNotFound,
-    RefundResult,
-    active_refund,
+    ReturnSelection,
     cancel_customer_order,
     get_customer_order,
     list_customer_orders,
+    quote_return,
 )
 from app.order_service import request_refund as create_refund
-from app.refund_policy import Condition, NotRefundable, quote_refund
+from app.refund_policy import Condition, NotRefundable
 from app.schemas import OrderRead
 
 
@@ -127,35 +127,41 @@ def cancel_order(order_id: int, runtime: ToolRuntime) -> str:
     return message
 
 
-def describe_refund(result: RefundResult) -> str:
+def orders_label(order_ids: list[int]) -> str:
+    """"order 1042", or "orders 1042 and 1047"."""
+    if len(order_ids) == 1:
+        return f"order {order_ids[0]}"
+    return "orders " + ", ".join(map(str, order_ids[:-1])) + f" and {order_ids[-1]}"
+
+
+def describe_refund(refund: Refund) -> str:
     """What happened, in words the model can relay. Never says money was sent."""
-    refund = result.refund
-    if not result.created:
-        state = (
-            "approved"
-            if refund.status == "approved"
-            else "waiting for approval by the support team"
-        )
-        return (
-            f"Order {refund.order_id} already has a refund of ${refund.amount} that is "
-            f"{state}. Nothing was changed."
-        )
+    orders = orders_label(sorted({item.order_id for item in refund.items}))
     if refund.status == "approved":
         return (
-            f"A refund of ${refund.amount} for order {refund.order_id} has been approved. "
+            f"A refund of ${refund.amount} for {orders} has been approved. "
             "It is paid to the original payment method within 4 business days of the "
             "return being received."
         )
     return (
-        f"The refund request of ${refund.amount} for order {refund.order_id} has been "
+        f"The refund request of ${refund.amount} for {orders} has been "
         "sent to the support team, because refunds over "
         f"${settings.refund_review_threshold} need their approval. No money has been "
         "refunded yet."
     )
 
 
+def whole_order(order: Order, condition: Condition) -> list[ReturnSelection]:
+    """Every item of the order, in one condition. Until the customer can choose
+    items (the next step), a refund covers the whole order."""
+    return [
+        ReturnSelection(order.id, item.product_id, item.quantity, condition)
+        for item in order.items
+    ]
+
+
 def refund_for_agent(
-    session: Session, order_id: int, customer_id: int, condition: Condition
+    session: Session, customer_id: int, selections: list[ReturnSelection]
 ) -> str:
     """Creates the refund and says what happened, in words the model can relay.
 
@@ -163,12 +169,12 @@ def refund_for_agent(
     caller commits.
     """
     try:
-        result = create_refund(session, order_id, customer_id, condition, actor="agent")
+        refund = create_refund(session, customer_id, selections, actor="agent")
     except OrderNotFound:
         return "This customer has no order with that number. Nothing was changed."
     except NotRefundable as error:
         return f"{error} Nothing was changed."
-    return describe_refund(result)
+    return describe_refund(refund)
 
 
 @tool
@@ -192,10 +198,7 @@ def request_refund(
     with SessionLocal() as session:
         try:
             order = get_customer_order(session, order_id, customer_id)
-            existing = active_refund(session, order_id)
-            if existing is not None:
-                return describe_refund(RefundResult(existing, created=False))
-            quote = quote_refund(order, condition, datetime.now(timezone.utc))
+            quote = quote_return(session, customer_id, whole_order(order, condition))
         except OrderNotFound:
             return "This customer has no order with that number. Nothing was changed."
         except NotRefundable as error:
@@ -212,7 +215,7 @@ def request_refund(
                 "condition": condition,
                 "amount": str(quote.amount),
                 "restocking_fee": str(quote.restocking_fee),
-                "needs_review": quote.amount > settings.refund_review_threshold,
+                "needs_review": quote.needs_review,
             },
         }
     )
@@ -223,9 +226,13 @@ def request_refund(
         )
 
     # This runs again from the top on resume, and create_refund re-checks
-    # everything under the order's row lock, so a change during the pause is caught.
+    # everything under the orders' row locks, so a change during the pause is caught.
     with SessionLocal() as session:
-        message = refund_for_agent(session, order_id, customer_id, condition)
+        try:
+            order = get_customer_order(session, order_id, customer_id)
+        except OrderNotFound:
+            return "This customer has no order with that number. Nothing was changed."
+        message = refund_for_agent(session, customer_id, whole_order(order, condition))
         session.commit()
     return message
 

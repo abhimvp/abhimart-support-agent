@@ -5,12 +5,12 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
     Numeric,
     String,
     Text,
     func,
-    text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -125,7 +125,9 @@ class HelpChunk(Base):
 
 
 class Refund(Base):
-    """One refund request for a whole order."""
+    """One return request: one or more items, possibly from several orders. It is
+    approved or reviewed as a whole, so splitting a large return across orders
+    does not avoid staff review."""
 
     __tablename__ = "refunds"
     __table_args__ = (
@@ -133,29 +135,52 @@ class Refund(Base):
             "status IN ('approved', 'pending_review', 'rejected')",
             name="ck_refunds_status",
         ),
-        CheckConstraint(
-            "condition IN ('damaged', 'unopened', 'opened')",
-            name="ck_refunds_condition",
-        ),
-        # At most one approved or waiting refund per order, enforced by the database,
-        # so retries and double clicks can never refund twice. A rejected refund does
-        # not block a new request.
-        Index(
-            "uq_refunds_one_active_per_order",
-            "order_id",
-            unique=True,
-            postgresql_where=text("status IN ('approved', 'pending_review')"),
-        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    order_id: Mapped[int] = mapped_column(ForeignKey("orders.id"), index=True)
-    customer_id: Mapped[int] = mapped_column(ForeignKey("customers.id"))
-    condition: Mapped[str] = mapped_column(String(20))
-    amount: Mapped[Decimal] = mapped_column(Numeric(10, 2))
-    restocking_fee: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+    customer_id: Mapped[int] = mapped_column(ForeignKey("customers.id"), index=True)
+    amount: Mapped[Decimal] = mapped_column(Numeric(10, 2))  # total, after fees
+    restocking_fee: Mapped[Decimal] = mapped_column(Numeric(10, 2))  # total
     status: Mapped[str] = mapped_column(String(20))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    items: Mapped[list["RefundItem"]] = relationship(
+        back_populates="refund", cascade="all, delete-orphan"
+    )
+
+
+class RefundItem(Base):
+    """One order item in a refund, with its own quantity, condition and amount."""
+
+    __tablename__ = "refund_items"
+    __table_args__ = (
+        # Points at one line of one order, so an item that is not on that order
+        # cannot be refunded.
+        ForeignKeyConstraint(
+            ["order_id", "product_id"],
+            ["order_items.order_id", "order_items.product_id"],
+        ),
+        CheckConstraint("quantity > 0", name="ck_refund_items_quantity"),
+        CheckConstraint(
+            "condition IN ('damaged', 'unopened', 'opened')",
+            name="ck_refund_items_condition",
+        ),
+        # Finds how much of an order item is already being refunded.
+        Index("ix_refund_items_order_item", "order_id", "product_id"),
+    )
+
+    refund_id: Mapped[int] = mapped_column(
+        ForeignKey("refunds.id", ondelete="CASCADE"), primary_key=True
+    )
+    order_id: Mapped[int] = mapped_column(primary_key=True)
+    product_id: Mapped[int] = mapped_column(primary_key=True)
+    quantity: Mapped[int]
+    condition: Mapped[str] = mapped_column(String(20))
+    amount: Mapped[Decimal] = mapped_column(Numeric(10, 2))  # after the fee
+    restocking_fee: Mapped[Decimal] = mapped_column(Numeric(10, 2))
+
+    refund: Mapped["Refund"] = relationship(back_populates="items")
+    order_item: Mapped["OrderItem"] = relationship()
