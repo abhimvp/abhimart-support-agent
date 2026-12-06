@@ -1,27 +1,30 @@
 import json
-from typing import Literal
 
 from langchain_core.tools import tool
 from langgraph.prebuilt import ToolRuntime
 from langgraph.types import interrupt
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.db import SessionLocal
 from app.knowledge_service import search_articles
-from app.models import Order, Refund
+from app.models import Refund
 from app.order_service import (
     CANCELLABLE_STATUSES,
     OrderNotCancellable,
     OrderNotFound,
+    ReturnableItem,
+    ReturnQuote,
     ReturnSelection,
     cancel_customer_order,
     get_customer_order,
     list_customer_orders,
     quote_return,
+    returnable_items,
 )
 from app.order_service import request_refund as create_refund
-from app.refund_policy import Condition, NotRefundable
+from app.refund_policy import NotRefundable
 from app.schemas import OrderRead
 
 
@@ -151,15 +154,6 @@ def describe_refund(refund: Refund) -> str:
     )
 
 
-def whole_order(order: Order, condition: Condition) -> list[ReturnSelection]:
-    """Every item of the order, in one condition. Until the customer can choose
-    items (the next step), a refund covers the whole order."""
-    return [
-        ReturnSelection(order.id, item.product_id, item.quantity, condition)
-        for item in order.items
-    ]
-
-
 def refund_for_agent(
     session: Session, customer_id: int, selections: list[ReturnSelection]
 ) -> str:
@@ -177,62 +171,152 @@ def refund_for_agent(
     return describe_refund(refund)
 
 
+def returnable_for_agent(session: Session, customer_id: int) -> str:
+    """The customer's returnable items, and the ones that cannot be returned with
+    the reason, as JSON. Kept apart from the tool so tests can run it."""
+    returnable, not_returnable = returnable_items(session, customer_id)
+    return json.dumps(
+        {
+            "returnable": [
+                {
+                    "order_id": item.order_id,
+                    "product_id": item.product_id,
+                    "item": item.name,
+                    "category": item.category,
+                    "can_return": item.quantity_left,
+                    "return_by": item.return_by.date().isoformat(),
+                    **(
+                        {"opened_return_by": item.opened_return_by.date().isoformat()}
+                        if item.opened_return_by != item.return_by
+                        else {}
+                    ),
+                }
+                for item in returnable
+            ],
+            "not_returnable": [
+                {"order_id": item.order_id, "item": item.name, "reason": item.reason}
+                for item in not_returnable
+            ],
+        }
+    )
+
+
 @tool
-def request_refund(
-    order_id: int,
-    condition: Literal["damaged", "unopened", "opened"],
-    runtime: ToolRuntime,
-) -> str:
-    """Request a refund for one of the logged-in customer's delivered orders.
-    condition is the state of the item in the customer's own words: damaged if it
-    arrived damaged, otherwise unopened or opened. If the customer has not said,
-    ask before calling. The amount is worked out from the order and the returns
-    policy: never state an amount yourself. The customer is then shown the refund
-    and confirms it or not themselves."""
+def list_returnable_items(runtime: ToolRuntime) -> str:
+    """List the items from the logged-in customer's recent orders that can be
+    returned, how many, and until when, and the items that cannot, with the
+    reason. Use it to find the items the customer means before request_refund,
+    and to explain why an item cannot be returned."""
+    customer_id = runtime.config.get("configurable", {}).get("customer_id")
+    if customer_id is None:
+        return "The customer is not logged in, so their orders are unavailable."
+    with SessionLocal() as session:
+        return returnable_for_agent(session, customer_id)
+
+
+class ItemRef(BaseModel):
+    """One item on one of the customer's orders, as list_returnable_items gives it."""
+
+    order_id: int
+    product_id: int
+
+
+def form_item(item: ReturnableItem, suggested: bool) -> dict:
+    return {
+        "order_id": item.order_id,
+        "product_id": item.product_id,
+        "name": item.name,
+        "category": item.category,
+        # Strings and ISO dates: the pause is saved as JSON in the checkpoint.
+        "unit_price": str(item.unit_price),
+        "quantity_left": item.quantity_left,
+        "return_by": item.return_by.isoformat(),
+        "opened_return_by": item.opened_return_by.isoformat(),
+        "suggested": suggested,
+    }
+
+
+def quote_for_customer(quote: ReturnQuote) -> dict:
+    return {
+        "items": [
+            {
+                "order_id": item.selection.order_id,
+                "product_id": item.selection.product_id,
+                "name": item.product_name,
+                "quantity": item.selection.quantity,
+                "condition": item.selection.condition,
+                "amount": str(item.quote.amount),
+                "restocking_fee": str(item.quote.restocking_fee),
+            }
+            for item in quote.items
+        ],
+        "amount": str(quote.amount),
+        "restocking_fee": str(quote.restocking_fee),
+        "needs_review": quote.needs_review,
+    }
+
+
+@tool
+def request_refund(items: list[ItemRef], runtime: ToolRuntime) -> str:
+    """Start a return and refund for the logged-in customer. items are the ones
+    the customer seems to mean, from list_returnable_items, or an empty list if
+    you are not sure. The customer is then shown every item they can return, with
+    yours already ticked, picks the items, how many and the condition of each
+    themselves, and confirms the amount. Never ask for the condition or quantity
+    first, and never state an amount yourself."""
     customer_id = runtime.config.get("configurable", {}).get("customer_id")
     if customer_id is None:
         return "The customer is not logged in, so refunds cannot be requested."
 
-    # Everything that can say no is checked before pausing, so a refusal needs no
-    # confirmation. Nothing is written here.
+    # On every resume this runs again from the top, and each interrupt() returns
+    # the answer it got the first time, in order: first the picked items, then
+    # Confirm or Not now.
+    with SessionLocal() as session:
+        returnable, _ = returnable_items(session, customer_id)
+    if not returnable:
+        return (
+            "None of this customer's recent orders has an item that can be returned. "
+            "list_returnable_items gives the reasons. Nothing was changed."
+        )
+
+    # Pause 1: the customer picks. The model's guesses are only pre-ticked boxes.
+    suggested = {(ref.order_id, ref.product_id) for ref in items}
+    picked = interrupt(
+        {
+            "action": "select_refund_items",
+            "items": [
+                form_item(item, (item.order_id, item.product_id) in suggested)
+                for item in returnable
+            ],
+        }
+    )
+    if not picked:
+        return "The customer chose not to return anything. Nothing was changed."
+
+    # Only items that were offered: a crafted request cannot add others.
+    offered = {(item.order_id, item.product_id) for item in returnable}
+    selections = [ReturnSelection(**choice) for choice in picked]
+    if any((s.order_id, s.product_id) not in offered for s in selections):
+        return "That item cannot be returned. Nothing was changed."
     with SessionLocal() as session:
         try:
-            order = get_customer_order(session, order_id, customer_id)
-            quote = quote_return(session, customer_id, whole_order(order, condition))
+            quote = quote_return(session, customer_id, selections)
         except OrderNotFound:
             return "This customer has no order with that number. Nothing was changed."
         except NotRefundable as error:
             return f"{error} Nothing was changed."
-        details = OrderRead.model_validate(order).model_dump(mode="json")
 
-    # Amounts go in as strings: the pause is saved as JSON in the checkpoint, and
-    # strings round-trip exactly. PendingAction turns them back into Decimals.
+    # Pause 2: the customer sees the amounts, worked out by code, and confirms.
     confirmed = interrupt(
-        {
-            "action": "request_refund",
-            "order": details,
-            "refund": {
-                "condition": condition,
-                "amount": str(quote.amount),
-                "restocking_fee": str(quote.restocking_fee),
-                "needs_review": quote.needs_review,
-            },
-        }
+        {"action": "request_refund", "refund": quote_for_customer(quote)}
     )
     if confirmed is not True:
-        return (
-            f"The customer chose not to request a refund for order {order_id}. "
-            "Nothing was changed."
-        )
+        return "The customer chose not to request the refund. Nothing was changed."
 
-    # This runs again from the top on resume, and create_refund re-checks
-    # everything under the orders' row locks, so a change during the pause is caught.
+    # create_refund checks everything again under the orders' row locks, so a
+    # change during the pauses is caught.
     with SessionLocal() as session:
-        try:
-            order = get_customer_order(session, order_id, customer_id)
-        except OrderNotFound:
-            return "This customer has no order with that number. Nothing was changed."
-        message = refund_for_agent(session, customer_id, whole_order(order, condition))
+        message = refund_for_agent(session, customer_id, selections)
         session.commit()
     return message
 
@@ -247,4 +331,11 @@ def search_help_center(question: str) -> str:
     return "\n\n".join(f"[{result.slug}]\n{result.section}" for result in results)
 
 
-TOOLS = [lookup_order, list_orders, search_help_center, cancel_order, request_refund]
+TOOLS = [
+    lookup_order,
+    list_orders,
+    search_help_center,
+    cancel_order,
+    list_returnable_items,
+    request_refund,
+]

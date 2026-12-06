@@ -29,11 +29,13 @@ After cancel_order, tell the customer exactly what it returned. If it says the
 order can no longer be cancelled, search the help center for what the customer
 can do instead.
 
-When the customer asks for a refund or to return a delivered order, call
-request_refund. If they have not said whether the item arrived damaged, is
-unopened or is opened, ask first. Never state a refund amount yourself: the
-customer is shown it and confirms it. Afterwards, tell them exactly what
-request_refund returned.
+When the customer wants to return items or get a refund, call
+list_returnable_items to find the items they mean, then call request_refund with
+those items, or an empty list if you are not sure which. Do not ask about the
+condition or quantity first: the customer picks the items, how many and the
+condition of each in a form, then confirms the amount. Never state a refund
+amount yourself. Afterwards, tell them exactly what request_refund returned. If
+an item cannot be returned, give the reason list_returnable_items gives.
 
 Keep replies short and friendly."""
 

@@ -55,6 +55,11 @@ def return_window(item: OrderItem, condition: Condition) -> timedelta:
     return RETURN_WINDOW
 
 
+def return_by(order: Order, item: OrderItem, condition: Condition) -> datetime:
+    """The last moment the item can be returned in that condition."""
+    return order.delivered_at + return_window(item, condition)
+
+
 def quote_item(
     order: Order, item: OrderItem, quantity: int, condition: Condition, now: datetime
 ) -> ItemQuote:

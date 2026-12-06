@@ -60,17 +60,23 @@ def db():
 
 def stand_in_agent(state):
     """Replaces the model: a message that is an order number asks to cancel that
-    order, "refund <order> <condition>" asks for a refund, any other message is
-    echoed, and a tool result is repeated as the reply."""
+    order, "refund 1047:4 1047:5" starts a return with those order:product items
+    suggested ("refund" alone suggests none), any other message is echoed, and a
+    tool result is repeated as the reply."""
     last = state["messages"][-1]
     if isinstance(last, ToolMessage):
         return {"messages": [AIMessage(last.content)]}
-    if last.content.startswith("refund "):
-        _, order_id, condition = last.content.split()
+    if last.content.split()[:1] == ["refund"]:
+        refs = [ref.split(":") for ref in last.content.split()[1:]]
         call = {
             "name": "request_refund",
-            "args": {"order_id": int(order_id), "condition": condition},
-            "id": f"call-refund-{order_id}",
+            "args": {
+                "items": [
+                    {"order_id": int(order), "product_id": int(product)}
+                    for order, product in refs
+                ]
+            },
+            "id": f"call-refund-{len(state['messages'])}",
         }
         return {"messages": [AIMessage("", tool_calls=[call])]}
     if not last.content.isdigit():

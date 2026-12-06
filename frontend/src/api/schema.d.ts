@@ -106,7 +106,8 @@ export interface paths {
         put?: never;
         /**
          * Chat
-         * @description Send a message, or answer a waiting action with confirm true or false.
+         * @description Send a message, or answer a waiting action: confirm true or false, or the
+         *     items picked in the return form as selection.
          */
         post: operations["chat_chat_post"];
         delete?: never;
@@ -128,7 +129,7 @@ export interface paths {
          * Chat Stream
          * @description Like /chat, but streams the reply as Server-Sent Events: `token` events with
          *     text as it is written, then one `done` event with the full ChatResponse.
-         *     An answer with nothing waiting gets an `error` event.
+         *     An answer that cannot be used gets an `error` event.
          */
         post: operations["chat_stream_chat_stream_post"];
         delete?: never;
@@ -237,6 +238,8 @@ export interface components {
             message?: string | null;
             /** Confirm */
             confirm?: boolean | null;
+            /** Selection */
+            selection?: components["schemas"]["ReturnChoice"][] | null;
             /** Conversation Id */
             conversation_id?: string | null;
         };
@@ -310,15 +313,20 @@ export interface components {
         };
         /**
          * PendingAction
-         * @description An action waiting for the customer to choose Confirm or Keep.
+         * @description An action waiting for the customer's answer.
+         *
+         *     cancel_order and request_refund wait for Confirm or Keep / Not now;
+         *     select_refund_items waits for the items picked in the form, or Not now.
          */
         PendingAction: {
             /**
              * Action
              * @enum {string}
              */
-            action: "cancel_order" | "request_refund";
-            order: components["schemas"]["OrderRead"];
+            action: "cancel_order" | "select_refund_items" | "request_refund";
+            order?: components["schemas"]["OrderRead"] | null;
+            /** Items */
+            items?: components["schemas"]["ReturnableItemRead"][] | null;
             refund?: components["schemas"]["RefundQuoteRead"] | null;
         };
         /** ProductRead */
@@ -328,11 +336,16 @@ export interface components {
             /** Category */
             category: string;
         };
-        /**
-         * RefundQuoteRead
-         * @description What a refund would be, shown to the customer before they confirm.
-         */
-        RefundQuoteRead: {
+        /** RefundItemQuoteRead */
+        RefundItemQuoteRead: {
+            /** Order Id */
+            order_id: number;
+            /** Product Id */
+            product_id: number;
+            /** Name */
+            name: string;
+            /** Quantity */
+            quantity: number;
             /**
              * Condition
              * @enum {string}
@@ -342,8 +355,67 @@ export interface components {
             amount: string;
             /** Restocking Fee */
             restocking_fee: string;
+        };
+        /**
+         * RefundQuoteRead
+         * @description What a refund would be, shown to the customer before they confirm.
+         */
+        RefundQuoteRead: {
+            /** Items */
+            items: components["schemas"]["RefundItemQuoteRead"][];
+            /** Amount */
+            amount: string;
+            /** Restocking Fee */
+            restocking_fee: string;
             /** Needs Review */
             needs_review: boolean;
+        };
+        /**
+         * ReturnChoice
+         * @description One item the customer picked in the return form.
+         */
+        ReturnChoice: {
+            /** Order Id */
+            order_id: number;
+            /** Product Id */
+            product_id: number;
+            /** Quantity */
+            quantity: number;
+            /**
+             * Condition
+             * @enum {string}
+             */
+            condition: "damaged" | "unopened" | "opened";
+        };
+        /**
+         * ReturnableItemRead
+         * @description An item the customer can pick in the return form.
+         */
+        ReturnableItemRead: {
+            /** Order Id */
+            order_id: number;
+            /** Product Id */
+            product_id: number;
+            /** Name */
+            name: string;
+            /** Category */
+            category: string;
+            /** Unit Price */
+            unit_price: string;
+            /** Quantity Left */
+            quantity_left: number;
+            /**
+             * Return By
+             * Format: date-time
+             */
+            return_by: string;
+            /**
+             * Opened Return By
+             * Format: date-time
+             */
+            opened_return_by: string;
+            /** Suggested */
+            suggested: boolean;
         };
         /** Token */
         Token: {

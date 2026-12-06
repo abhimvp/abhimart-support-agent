@@ -34,7 +34,7 @@ from app.schemas import (
     Token,
 )
 from app.agent import build_graph
-from app.chat import NothingToConfirm, run_turn, stream_turn
+from app.chat import AnswerDoesNotFit, NothingToConfirm, run_turn, stream_turn
 from app.memory import postgres_checkpointer
 
 
@@ -105,9 +105,17 @@ def cancel_order(
     return get_customer_order(session, order_id, customer_id)
 
 
+# What to tell the customer when their answer cannot be used.
+ANSWER_ERRORS = {
+    NothingToConfirm: "nothing is waiting for confirmation",
+    AnswerDoesNotFit: "that answer does not fit what is waiting",
+}
+
+
 @app.post("/chat", response_model=ChatResponse)
 def chat(request: ChatRequest, customer_id: CurrentCustomer) -> ChatResponse:
-    """Send a message, or answer a waiting action with confirm true or false."""
+    """Send a message, or answer a waiting action: confirm true or false, or the
+    items picked in the return form as selection."""
     try:
         return run_turn(
             app.state.graph,
@@ -115,11 +123,10 @@ def chat(request: ChatRequest, customer_id: CurrentCustomer) -> ChatResponse:
             request.conversation_id or uuid4(),
             message=request.message,
             confirm=request.confirm,
+            selection=request.selection,
         )
-    except NothingToConfirm:
-        raise HTTPException(
-            status_code=409, detail="nothing is waiting for confirmation"
-        )
+    except (NothingToConfirm, AnswerDoesNotFit) as error:
+        raise HTTPException(status_code=409, detail=ANSWER_ERRORS[type(error)])
 
 
 @app.post("/chat/stream", response_class=EventSourceResponse)
@@ -128,7 +135,7 @@ def chat_stream(
 ) -> Iterator[ServerSentEvent]:
     """Like /chat, but streams the reply as Server-Sent Events: `token` events with
     text as it is written, then one `done` event with the full ChatResponse.
-    An answer with nothing waiting gets an `error` event."""
+    An answer that cannot be used gets an `error` event."""
     conversation_id = request.conversation_id or uuid4()
     try:
         for item in stream_turn(
@@ -137,15 +144,14 @@ def chat_stream(
             conversation_id,
             message=request.message,
             confirm=request.confirm,
+            selection=request.selection,
         ):
             if isinstance(item, ChatResponse):
                 yield ServerSentEvent(event="done", data=item)
             else:
                 yield ServerSentEvent(event="token", data=item)
-    except NothingToConfirm:
-        yield ServerSentEvent(
-            event="error", data={"detail": "nothing is waiting for confirmation"}
-        )
+    except (NothingToConfirm, AnswerDoesNotFit) as error:
+        yield ServerSentEvent(event="error", data={"detail": ANSWER_ERRORS[type(error)]})
 
 
 def authenticate(session: Session, email: str, password: str) -> Customer:

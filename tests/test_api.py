@@ -104,6 +104,10 @@ def test_chat_rejects_a_conversation_id_that_is_not_a_uuid(client, asha):
     assert response.status_code == 422
 
 
+CONVERSATION = "1c7a3b0e-1111-4c4c-9d9d-000000000001"
+SHIRT = {"order_id": 1047, "product_id": 5, "quantity": 1, "condition": "unopened"}
+
+
 @pytest.mark.parametrize(
     "body",
     [
@@ -114,6 +118,11 @@ def test_chat_rejects_a_conversation_id_that_is_not_a_uuid(client, asha):
             "conversation_id": "1c7a3b0e-1111-4c4c-9d9d-000000000001",
         },
         {"confirm": True},
+        {"selection": [SHIRT]},
+        {"selection": [SHIRT], "confirm": True, "conversation_id": CONVERSATION},
+        {"selection": [], "conversation_id": CONVERSATION},
+        {"selection": [{**SHIRT, "quantity": 0}], "conversation_id": CONVERSATION},
+        {"selection": [{**SHIRT, "condition": "like new"}], "conversation_id": CONVERSATION},
     ],
 )
 def test_chat_needs_a_message_or_an_answer_with_its_conversation(client, asha, body):

@@ -38,38 +38,83 @@ class OrderRead(BaseModel):
     items: list[OrderItemRead]
 
 
+Condition = Literal["damaged", "unopened", "opened"]
+
+
+class ReturnChoice(BaseModel):
+    """One item the customer picked in the return form."""
+
+    order_id: int
+    product_id: int
+    quantity: int = Field(ge=1, le=100)
+    condition: Condition
+
+
 class ChatRequest(BaseModel):
     # The length limit stops someone sending a huge message that you'd pay tokens for.
     message: str | None = Field(default=None, min_length=1, max_length=2000)
-    # The customer's answer to a waiting action: true from Confirm, false from Keep.
+    # The customer's answer to a waiting action: true from Confirm or Continue,
+    # false from Keep or Not now.
     confirm: bool | None = None
+    # The customer's answer to the return form: the items they picked.
+    selection: list[ReturnChoice] | None = Field(default=None, min_length=1, max_length=50)
     # Leave out to start a new conversation; send the one from the last reply to continue it.
     conversation_id: UUID | None = None
 
     @model_validator(mode="after")
     def message_or_answer(self) -> "ChatRequest":
-        if (self.message is None) == (self.confirm is None):
-            raise ValueError("send either a message or a confirm answer, not both")
-        if self.confirm is not None and self.conversation_id is None:
-            raise ValueError("confirm needs the conversation_id of the waiting action")
+        sent = [x is not None for x in (self.message, self.confirm, self.selection)]
+        if sum(sent) != 1:
+            raise ValueError("send exactly one of message, confirm or selection")
+        if self.message is None and self.conversation_id is None:
+            raise ValueError("an answer needs the conversation_id of the waiting action")
         return self
+
+
+class ReturnableItemRead(BaseModel):
+    """An item the customer can pick in the return form."""
+
+    order_id: int
+    product_id: int
+    name: str
+    category: str
+    unit_price: Decimal
+    quantity_left: int  # the most that can be returned
+    return_by: datetime  # unopened or damaged
+    opened_return_by: datetime  # earlier for opened electronics
+    suggested: bool  # the agent thinks the customer means this one: ticked at first
+
+
+class RefundItemQuoteRead(BaseModel):
+    order_id: int
+    product_id: int
+    name: str
+    quantity: int
+    condition: Condition
+    amount: Decimal  # after the fee
+    restocking_fee: Decimal
 
 
 class RefundQuoteRead(BaseModel):
     """What a refund would be, shown to the customer before they confirm."""
 
-    condition: Literal["damaged", "unopened", "opened"]
+    items: list[RefundItemQuoteRead]
     amount: Decimal
     restocking_fee: Decimal
     needs_review: bool  # over the limit, so staff approve it after the customer confirms
 
 
 class PendingAction(BaseModel):
-    """An action waiting for the customer to choose Confirm or Keep."""
+    """An action waiting for the customer's answer.
 
-    action: Literal["cancel_order", "request_refund"]
-    order: OrderRead
-    refund: RefundQuoteRead | None = None  # only for request_refund
+    cancel_order and request_refund wait for Confirm or Keep / Not now;
+    select_refund_items waits for the items picked in the form, or Not now.
+    """
+
+    action: Literal["cancel_order", "select_refund_items", "request_refund"]
+    order: OrderRead | None = None  # cancel_order
+    items: list[ReturnableItemRead] | None = None  # select_refund_items
+    refund: RefundQuoteRead | None = None  # request_refund
 
 
 class ChatResponse(BaseModel):

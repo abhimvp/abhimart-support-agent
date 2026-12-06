@@ -7,7 +7,14 @@ from sqlalchemy.orm import Session, contains_eager, selectinload
 
 from app.config import settings
 from app.models import Order, OrderEvent, OrderItem, Refund, RefundItem
-from app.refund_policy import Condition, ItemQuote, NotRefundable, quote_item
+from app.refund_policy import (
+    Condition,
+    ItemQuote,
+    NotRefundable,
+    check_delivered,
+    quote_item,
+    return_by,
+)
 
 # Only orders that have not shipped can be cancelled. Shipped orders are returned instead.
 CANCELLABLE_STATUSES = {"processing"}
@@ -141,6 +148,94 @@ def active_refund_items(session: Session, order_ids: list[int]) -> list[RefundIt
     )
 
 
+def refunded_quantities(
+    session: Session, order_ids: list[int]
+) -> tuple[dict[tuple[int, int], int], set[tuple[int, int]]]:
+    """How much of each (order, product) is already in an approved or waiting
+    refund, and which of them have a refund waiting for staff."""
+    refunded: dict[tuple[int, int], int] = {}
+    waiting: set[tuple[int, int]] = set()
+    for refund_item in active_refund_items(session, order_ids):
+        key = (refund_item.order_id, refund_item.product_id)
+        refunded[key] = refunded.get(key, 0) + refund_item.quantity
+        if refund_item.refund.status == "pending_review":
+            waiting.add(key)
+    return refunded, waiting
+
+
+def existing_refund_state(key: tuple[int, int], waiting: set[tuple[int, int]]) -> str:
+    return "waiting for approval by the support team" if key in waiting else "approved"
+
+
+@dataclass(frozen=True)
+class ReturnableItem:
+    order_id: int
+    product_id: int
+    name: str
+    category: str
+    unit_price: Decimal
+    quantity_left: int  # bought, minus what is already in an approved or waiting refund
+    return_by: datetime  # unopened or damaged
+    opened_return_by: datetime  # earlier for electronics
+
+
+@dataclass(frozen=True)
+class NotReturnable:
+    order_id: int
+    name: str
+    reason: str
+
+
+def returnable_items(
+    session: Session, customer_id: int, now: datetime | None = None
+) -> tuple[list[ReturnableItem], list[NotReturnable]]:
+    """The items from the customer's recent orders that can be returned now, and
+    the ones that cannot, with the reason. Only ever this customer's orders.
+
+    "Can be returned" uses the longest window; an opened electronics item may
+    still be refused once its condition is known, with the reason.
+    """
+    now = now or datetime.now(timezone.utc)
+    orders = list_customer_orders(session, customer_id)
+    refunded, waiting = refunded_quantities(session, [order.id for order in orders])
+    returnable: list[ReturnableItem] = []
+    not_returnable: list[NotReturnable] = []
+    for order in orders:
+        if order.status == "cancelled":
+            continue
+        for item in order.items:
+            name = item.product.name
+            key = (order.id, item.product_id)
+            try:
+                check_delivered(order)
+            except NotRefundable as error:
+                not_returnable.append(NotReturnable(order.id, name, str(error)))
+                continue
+            left = item.quantity - refunded.get(key, 0)
+            last_day = return_by(order, item, "unopened")
+            if left <= 0:
+                reason = f"It already has a refund that is {existing_refund_state(key, waiting)}."
+                not_returnable.append(NotReturnable(order.id, name, reason))
+            elif now > last_day:
+                days = (now - order.delivered_at).days
+                reason = f"It was delivered {days} days ago, past the 21-day return window."
+                not_returnable.append(NotReturnable(order.id, name, reason))
+            else:
+                returnable.append(
+                    ReturnableItem(
+                        order_id=order.id,
+                        product_id=item.product_id,
+                        name=name,
+                        category=item.product.category,
+                        unit_price=item.unit_price,
+                        quantity_left=left,
+                        return_by=last_day,
+                        opened_return_by=return_by(order, item, "opened"),
+                    )
+                )
+    return returnable, not_returnable
+
+
 def quote_return(
     session: Session,
     customer_id: int,
@@ -173,14 +268,7 @@ def quote_return(
         query = query.with_for_update()
     orders = {order.id: order for order in session.scalars(query)}
 
-    # How much of each item is already in an approved or waiting refund.
-    refunded: dict[tuple[int, int], int] = {}
-    waiting: set[tuple[int, int]] = set()
-    for refund_item in active_refund_items(session, order_ids):
-        key = (refund_item.order_id, refund_item.product_id)
-        refunded[key] = refunded.get(key, 0) + refund_item.quantity
-        if refund_item.refund.status == "pending_review":
-            waiting.add(key)
+    refunded, waiting = refunded_quantities(session, order_ids)
 
     now = now or datetime.now(timezone.utc)
     quoted = []
@@ -200,11 +288,7 @@ def quote_return(
         name = item.product.name
         left = item.quantity - refunded.get(key, 0)
         if left <= 0:
-            state = (
-                "waiting for approval by the support team"
-                if key in waiting
-                else "approved"
-            )
+            state = existing_refund_state(key, waiting)
             raise NotRefundable(
                 f"The {name} from order {order.id} already has a refund that is {state}."
             )

@@ -13,36 +13,56 @@ from langgraph.types import Command
 from app.agent import RECURSION_LIMIT
 from app.config import settings
 from app.memory import thread_id_for
-from app.schemas import ChatResponse, PendingAction
+from app.schemas import ChatResponse, PendingAction, RefundQuoteRead, ReturnChoice
 
 
 class NothingToConfirm(Exception):
-    """The customer answered Confirm or Keep, but no action is waiting."""
+    """The customer answered, but no action is waiting."""
+
+
+class AnswerDoesNotFit(Exception):
+    """The customer's answer does not fit what is waiting: items for a Confirm
+    question, or Confirm for the return form."""
+
+
+def refund_question(refund: RefundQuoteRead) -> str:
+    lines = []
+    for item in refund.items:
+        fee = (
+            f" after a ${item.restocking_fee} restocking fee"
+            if item.restocking_fee > 0
+            else ""
+        )
+        lines.append(
+            f"- {item.quantity} x {item.name}, order {item.order_id} "
+            f"({item.condition}): ${item.amount}{fee}"
+        )
+    review = (
+        f"Refunds over ${settings.refund_review_threshold} are approved by our"
+        " support team after you confirm. "
+        if refund.needs_review
+        else ""
+    )
+    return (
+        f"Request a refund of ${refund.amount} for:\n\n"
+        + "\n".join(lines)
+        + f"\n\n{review}Choose Confirm to request it or Not now to leave it."
+    )
 
 
 def confirmation_question(pending: PendingAction) -> str:
-    """Written by code, not the model, so the customer always sees the real order
-    and the real amount."""
+    """Written by code, not the model, so the customer always sees the real order,
+    the real items and the real amounts."""
+    if pending.action == "select_refund_items":
+        return (
+            "Which items would you like to return? Tick each one, choose how many "
+            "and its condition (unopened, opened or damaged), then choose Continue, "
+            "or Not now to leave it."
+        )
+    if pending.action == "request_refund":
+        return refund_question(pending.refund)
     order = pending.order
     items = ", ".join(f"{item.quantity} x {item.product.name}" for item in order.items)
-    if pending.action == "request_refund" and pending.refund is not None:
-        refund = pending.refund
-        fee = (
-            f", after a ${refund.restocking_fee} restocking fee"
-            if refund.restocking_fee > 0
-            else ""
-        )
-        review = (
-            f" Refunds over ${settings.refund_review_threshold} are approved by our"
-            " support team after you confirm."
-            if refund.needs_review
-            else ""
-        )
-        return (
-            f"Request a refund of ${refund.amount} for order {order.id} "
-            f"({items}, {refund.condition}{fee})?{review} "
-            "Choose Confirm to request it or Not now to leave it."
-        )
     return (
         f"Cancel order {order.id} ({items}, total ${order.total})? "
         "This cannot be undone. Choose Confirm to cancel it or Keep to keep it."
@@ -64,17 +84,32 @@ def start_turn(
     config: dict,
     message: str | None,
     confirm: bool | None,
+    selection: list[ReturnChoice] | None = None,
 ) -> Command | dict:
-    """What to send the graph for this turn. Refuses an answer with nothing waiting."""
-    waiting = bool(graph.get_state(config).interrupts)
-    if confirm is not None:
-        if not waiting:
+    """What to send the graph for this turn. Refuses an answer with nothing
+    waiting, or one that does not fit what is waiting."""
+    interrupts = graph.get_state(config).interrupts
+    waiting = interrupts[0].value["action"] if interrupts else None
+    if confirm is not None or selection is not None:
+        if waiting is None:
             raise NothingToConfirm
+        if selection is not None:
+            if waiting != "select_refund_items":
+                raise AnswerDoesNotFit
+            # Plain values: the answer is saved in the checkpoint.
+            return Command(
+                resume=[
+                    ReturnChoice.model_validate(choice).model_dump()
+                    for choice in selection
+                ]
+            )
+        if confirm and waiting == "select_refund_items":
+            raise AnswerDoesNotFit  # Continue sends the items, not true
         return Command(resume=confirm)
     if waiting:
-        # The customer typed instead of answering, so the waiting cancel is
-        # dropped (the order is kept) before their message is handled. The
-        # paused tool call must get a result before the model sees new text.
+        # The customer typed instead of answering, so the waiting action is
+        # dropped (nothing changes) before their message is handled. The paused
+        # tool call must get a result before the model sees new text.
         graph.invoke(Command(resume=False), config)
     return {"messages": [HumanMessage(message)]}
 
@@ -82,8 +117,8 @@ def start_turn(
 def finish_turn(
     graph: CompiledStateGraph, config: dict, conversation_id: UUID
 ) -> ChatResponse:
-    """The reply, read from the saved state: the code-written question if a cancel
-    is waiting, otherwise the model's last message."""
+    """The reply, read from the saved state: the code-written question if an
+    action is waiting, otherwise the model's last message."""
     state = graph.get_state(config)
     if state.interrupts:
         pending = PendingAction.model_validate(state.interrupts[0].value)
@@ -103,9 +138,10 @@ def run_turn(
     conversation_id: UUID,
     message: str | None = None,
     confirm: bool | None = None,
+    selection: list[ReturnChoice] | None = None,
 ) -> ChatResponse:
     config = turn_config(customer_id, conversation_id)
-    graph.invoke(start_turn(graph, config, message, confirm), config)
+    graph.invoke(start_turn(graph, config, message, confirm, selection), config)
     return finish_turn(graph, config, conversation_id)
 
 
@@ -115,11 +151,12 @@ def stream_turn(
     conversation_id: UUID,
     message: str | None = None,
     confirm: bool | None = None,
+    selection: list[ReturnChoice] | None = None,
 ) -> Iterator[str | ChatResponse]:
     """Like run_turn, but yields the model's text as it is written, then the final
     ChatResponse. Only the agent node's text is sent, never tool calls or results."""
     config = turn_config(customer_id, conversation_id)
-    graph_input = start_turn(graph, config, message, confirm)
+    graph_input = start_turn(graph, config, message, confirm, selection)
     for chunk, metadata in graph.stream(graph_input, config, stream_mode="messages"):
         if (
             metadata["langgraph_node"] == "agent"
