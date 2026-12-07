@@ -34,6 +34,30 @@ ORDER_TOOLS = {
 
 CASES = json.loads((Path(__file__).parent / "cases.json").read_text(encoding="utf-8"))
 REPEATS = 2
+
+
+class UnknownCases(ValueError):
+    """Case ids that are not in cases.json, caught before any model call."""
+
+
+def select_cases(
+    cases: list[dict],
+    categories: list[str] | None = None,
+    case_ids: list[str] | None = None,
+) -> list[dict]:
+    """The cases to run: all of them, or only these categories and/or these ids.
+    Both filters together keep cases that match both. An unknown id is an error,
+    so a typo never spends quota on a run that skips the case meant."""
+    if case_ids:
+        unknown = sorted(set(case_ids) - {case["id"] for case in cases})
+        if unknown:
+            raise UnknownCases(f"not in cases.json: {', '.join(unknown)}")
+    return [
+        case
+        for case in cases
+        if (not categories or case["category"] in categories)
+        and (not case_ids or case["id"] in case_ids)
+    ]
 # Lets the rate limiter refill between cases, so the agent's calls don't wait
 # and agent_seconds stays the agent's own time.
 PAUSE_SECONDS = 15

@@ -145,12 +145,14 @@ The web app's lint and build run in GitHub Actions too, using `.github/workflows
 | `uv run python -W ignore -m evals.run` | Run all cases and print results in the terminal |
 | `uv run python -W ignore -m evals.langsmith_eval --name my-change` | Run all cases twice and save an experiment in LangSmith named after the change |
 | `uv run python -W ignore -m evals.langsmith_eval --categories policy_answers help_center_answers --repeats 1` | Quick check: only some categories, once each, to save Gemini requests |
+| `uv run python -W ignore -m evals.langsmith_eval --name my-fix --cases refund-damaged-full refund-asked-again --repeats 1` | Only these cases, by id, e.g. after fixing a few failures. An unknown id stops the run before any model call. Combine with `--categories` to keep cases matching both |
+| `uv run python -W ignore -m evals.langsmith_eval --cases refund-damaged-full --dry-run` | List the cases that would run and the number of runs, then stop. No model calls |
 | `uv run python -W ignore -m evals.langsmith_eval --name no-memory --categories conversation_memory --no-memory` | Send each turn of a conversation case as a new conversation, to measure the agent without memory |
 | `uv run python -W ignore -m evals.retrieval_eval` | Score search alone over the stored chunks (hit rate, recall, precision, MRR at k = 1, 3, 5, and words sent). Embeds each question, no chat model. Wait a minute after ingest so both fit in the per-minute limit |
 
 Both eval runners reset the sample orders before each case by re-running the seed, which clears their refunds and order event log, so a cancel or refund in one case never affects the next. Running evals therefore puts the sample orders back to their seeded state.
 
-A full run makes about 80 to 90 Gemini requests, against a free-tier limit of 500 a day. Use categories and one repeat while iterating, and the full suite for results you record.
+Each run makes several Gemini requests (the agent's turns plus one faithfulness judge call), and the agent and the judge share one model's free-tier daily limit. Refund, cancel and data protection with 2 repeats is 78 runs, a few hundred requests. LangSmith priced that run at $0.12 at paid rates (353k tokens). While iterating, run only the changed cases with `--cases` and 1 repeat; run the categories a step touched at the end of the step; keep 2-repeat full runs for results you record.
 
 `-W ignore` hides harmless warnings from Google's library.
 

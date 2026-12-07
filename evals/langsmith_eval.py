@@ -8,12 +8,14 @@ from evals.run import (
     CASES,
     PAUSE_SECONDS,
     REPEATS,
+    UnknownCases,
     case_turns,
     describe_turn,
     find_problems,
     order_state,
     reset_orders,
     run_agent,
+    select_cases,
 )
 from evals.faithfulness import judge_faithfulness
 
@@ -161,7 +163,17 @@ if __name__ == "__main__":
     parser.add_argument(
         "--categories", nargs="*", help="Only run cases in these categories"
     )
+    parser.add_argument(
+        "--cases",
+        nargs="*",
+        help="Only run cases with these ids, e.g. after fixing a few failures",
+    )
     parser.add_argument("--repeats", type=int, default=REPEATS, help="Runs per case")
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="List the cases that would run and how many runs, then stop (no model calls)",
+    )
     parser.add_argument(
         "--no-memory",
         action="store_true",
@@ -170,15 +182,26 @@ if __name__ == "__main__":
     args = parser.parse_args()
     USE_MEMORY = not args.no_memory
 
+    try:
+        selected = select_cases(CASES, args.categories, args.cases)
+    except UnknownCases as error:
+        parser.error(str(error))
+    if not selected:
+        parser.error("no cases match those categories and ids")
+    print(f"{len(selected)} cases x {args.repeats} repeats = {len(selected) * args.repeats} runs")
+    if args.dry_run:
+        for case in selected:
+            print(f"  {case['category']}: {case['id']}")
+        raise SystemExit(0)
+
     sync_dataset()
     # Cases removed from cases.json stay in the dataset, so older experiments
     # still show them, but they are not run again.
-    current = {case["id"] for case in CASES}
+    wanted = {case["id"] for case in selected}
     examples = [
         example
         for example in client.list_examples(dataset_name=DATASET_NAME)
-        if example.outputs["id"] in current
-        and (not args.categories or example.outputs["category"] in args.categories)
+        if example.outputs["id"] in wanted
     ]
     results = client.evaluate(
         target,
@@ -190,6 +213,7 @@ if __name__ == "__main__":
         metadata={
             "model": settings.gemini_model,
             "categories": args.categories or "all",
+            "cases": args.cases or "all",
             "repeats": args.repeats,
             "memory": USE_MEMORY,
         },
