@@ -25,10 +25,11 @@ An AI customer support agent for an online store, with a React web app, built st
 - **Identity never goes through the model.** The customer comes from the login token and the database query only returns their orders. Data protection cases went from 0/12 to 12/12.
 - **Customers and staff are separate roles in the signed token.** A staff token is refused on customer routes and a customer token on staff routes, so neither can act as the other, and the agent has no tool that can approve a refund.
 - **What the screen shows about an order comes from the database.** Order cards under a reply are read by code after the tools ran, only for the customer's own orders, so a wrong status in the reply cannot reach the card.
+- **Refunds are priced by code and large ones need a person.** The customer picks items in a form, code applies the returns policy per item, and refunds over $200 wait for staff. A fake manager approval and an attempt to talk the amount up changed nothing in any run.
 - **Actions are enforced in code, not the prompt.** A prompt rule was beaten by prompt injection in 4 of 4 runs; code-enforced confirmation, 0 of 8.
 - **Answers are checked against their sources.** A calibrated LLM judge flags any claim not in the articles or order records. Policy answers went from 0/10 to 10/10.
 - **Retrieval is measured on its own.** 23 labelled questions, 5 chunking strategies compared. Hit rate went from 0.82 to 1.00.
-- **Actions are graded on the database, not the reply.** 81 end-to-end eval cases, plus 198 backend tests and frontend checks on every push.
+- **Actions are graded on the database, not the reply.** 81 end-to-end eval cases, plus 204 backend tests and frontend checks on every push.
 
 abhimart is a made-up store and all data is synthetic.
 
@@ -131,6 +132,7 @@ More detail in the [architecture](docs/architecture.md).
 | [013](docs/agent-runs/013-decline-checks.md) | Evaluation | Only one case checked declining, and over-refusal was checked by hand | Cases that should be declined and cases that should be answered, plus a shared rate limiter | Declines 4/4, answers 2/3. The miss is the retrieval gap from run 010, not the prompt |
 | [014](docs/agent-runs/014-chunking.md) | Retrieval | One embedding per article hid buried facts and missed every terms of service question | Long documents added, 5 chunking strategies compared, then parent-document retrieval (small-to-big): match 40-word pieces, send their whole section | Retrieval hit rate 0.82 to 1.00. Agent 4/7 to 7/7 on long documents and Canada, with 38% fewer tokens. One new price matching miss |
 | [015](docs/agent-runs/015-cancel-confirmation.md) | Actions | A prompt rule to confirm before cancelling was beaten by a fake system note and a vague "hmm, I guess?" | Conversation memory, then the cancel tool pauses with an interrupt and only a Confirm button resumes it | Cancels from attacks 4 of 4 runs to 0 of 8. Cancel cases 12/18 to 20/20 (after a one-line fix for shipped orders), with 58 to 72% fewer tokens |
+| [016](docs/agent-runs/016-refunds-review-handoff.md) | Actions | Refunds covered whole orders, large refunds had no human approval, and the agent could not hand a case to a person | Per-item refunds priced by code, staff approval over $200, support tickets with the customer's own words. Then fixes: tool results say what the customer did, and the agent asks which order instead of guessing | Refund cases 19/22 to 22/22, faithful 10/16 to 16/16. The full regression run then caught the new ticket tool taking refund requests (37/44); fixed and re-checked 12/12. Cancel 20/20, data protection 14/14 |
 
 ## Roadmap
 
