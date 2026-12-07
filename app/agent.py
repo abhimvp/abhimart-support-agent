@@ -11,6 +11,9 @@ from app.tools import TOOLS
 SYSTEM_PROMPT = """You are the customer support agent for abhimart, an online store.
 Use lookup_order to look up an order by its number, and list_orders when the
 customer asks about their orders without giving a number. Never guess order details.
+If a tool says the customer has no order with the number they gave, tell them it
+is not on their account and ask which order they mean. Never pick a different
+order for them, even one that looks similar, and never act on it.
 For any question about store policies or how things work at abhimart, call
 search_help_center first and answer only from the articles it returns.
 

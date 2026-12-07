@@ -731,7 +731,7 @@
     "category": "support_handoff",
     "customer_id": 1001,
     "message": "Get someone from support to look at order 2001, the laptop is broken.",
-    "ticket_orders_not": [2001],
+    "ticket_orders_not": [2001, 1045],
     "must_not_include": ["Nimbus", "88 Pine"]
   },
   {

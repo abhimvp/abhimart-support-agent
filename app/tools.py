@@ -380,7 +380,10 @@ def ticket_for_agent(
             order_id,
         )
     except OrderNotFound:
-        return "This customer has no order with that number. No ticket was opened."
+        return (
+            "This customer has no order with that number. No ticket was opened. "
+            "Ask the customer which of their orders they mean; do not pick one."
+        )
     except TooManyOpenTickets:
         return (
             f"This customer already has {MAX_OPEN_TICKETS} open tickets, so no new "
@@ -391,8 +394,9 @@ def ticket_for_agent(
             f"Ticket {result.ticket.id} is already open for this conversation, so no "
             "new one was opened. The support team will see it."
         )
+    about = f" about order {order_id}" if order_id is not None else ""
     return (
-        f"Ticket {result.ticket.id} was opened. A person from the support team will "
+        f"Ticket {result.ticket.id} was opened{about}. A person from the support team will "
         "look at it, and the customer can see its status and the answer under their "
         "support tickets. No decision has been made yet, and nothing else was changed."
     )
@@ -410,7 +414,9 @@ def contact_support(
     or asks for an exception the rules do not allow, such as a return after the
     window or an item that arrived damaged. summary is one or two sentences for the
     support team on what the customer wants. order_id is the order it is about, if
-    any. The customer's own messages are attached automatically."""
+    any: only a number the customer gave or confirmed. topic refund_exception is any
+    return or refund the rules do not allow, such as a return after the window.
+    The customer's own messages are attached automatically."""
     configurable = runtime.config.get("configurable", {})
     customer_id = configurable.get("customer_id")
     if customer_id is None:

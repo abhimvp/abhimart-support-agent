@@ -41,7 +41,7 @@ def test_agent_opens_a_ticket_with_the_customers_own_words(stand_in_graph, db):
     run_turn(stand_in_graph, ASHA, conversation, message="My laptop broke on day 22")
     response = run_turn(stand_in_graph, ASHA, conversation, message="support 1045")
     [ticket] = tickets(db, ASHA)
-    assert response.reply.startswith(f"Ticket {ticket.id} was opened.")
+    assert response.reply.startswith(f"Ticket {ticket.id} was opened about order 1045.")
     assert "No decision has been made yet" in response.reply
     assert (ticket.status, ticket.order_id, ticket.topic) == ("open", 1045, "refund_exception")
     assert ticket.conversation == thread_id_for(ASHA, conversation)
@@ -60,7 +60,9 @@ def test_asking_again_in_the_same_conversation_opens_no_second_ticket(stand_in_g
 
 def test_a_ticket_about_another_customers_order_is_not_opened(stand_in_graph, db):
     response = run_turn(stand_in_graph, ASHA, uuid4(), message="support 2001")
-    assert response.reply == "This customer has no order with that number. No ticket was opened."
+    assert response.reply.startswith(
+        "This customer has no order with that number. No ticket was opened."
+    )
     assert tickets(db, ASHA) == []
 
 
