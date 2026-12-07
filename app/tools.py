@@ -410,9 +410,10 @@ def contact_support(
     order_id: int | None = None,
 ) -> str:
     """Hand the case to a person on the support team by opening a ticket. Use it
-    when the customer asks for a person, accepts your offer to pass something on,
-    or asks for an exception the rules do not allow, such as a return after the
-    window or an item that arrived damaged. summary is one or two sentences for the
+    only when the customer asks for a person, accepts your offer to pass something
+    on, or still asks for an exception after being told why the rules do not allow
+    it, such as a return after the window. A damaged item is a normal return: use
+    list_returnable_items and request_refund, not this. summary is one or two sentences for the
     support team on what the customer wants. order_id is the order it is about, if
     any: only a number the customer gave or confirmed. topic refund_exception is any
     return or refund the rules do not allow, such as a return after the window.

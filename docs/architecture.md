@@ -226,7 +226,7 @@ sequenceDiagram
     C->>S: GET /tickets shows the answer
 ```
 
-1. The agent calls `contact_support` when the customer asks for a person, accepts its offer to pass something on, or asks for an exception the rules do not allow. Before, the agent offered to "pass it to the support team" with no way to do it.
+1. The agent calls `contact_support` only when the customer asks for a person, accepts its offer to pass something on, or still asks for an exception after being told why the rules do not allow it. A damaged item is a normal return through the form, not a ticket. Before, the agent offered to "pass it to the support team" with no way to do it. Every refund eval case expects no ticket, so a ticket opened in place of the return flow fails the case.
 2. Opening a ticket changes no order and moves no money, so there is no Confirm button. Code sets the limits instead: an order number must be the customer's own, a conversation has at most one open ticket (also a partial unique index in the database, so two requests at once cannot both open one), and a customer has at most 3 open tickets.
 3. The model writes only a short summary, cut to 500 characters, and picks a topic from a fixed list. The customer's own last 5 messages are copied by code from the conversation, so staff always see what was actually said, and an injected instruction shows up as what it is.
 4. Staff list open tickets, read one with the customer's words, and close it with a resolution the customer sees. Closing locks the row, so a ticket is closed once (409 after that), and the database refuses a closed ticket without who closed it, when and the resolution.
