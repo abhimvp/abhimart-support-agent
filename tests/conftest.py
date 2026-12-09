@@ -8,8 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 from langchain_core.messages import AIMessage, ToolMessage
 from langgraph.checkpoint.memory import InMemorySaver
-from langgraph.graph import START, MessagesState, StateGraph
-from langgraph.prebuilt import ToolNode, tools_condition
+from app.agent import agent_graph
 from sqlalchemy.orm import Session
 
 from app import cards
@@ -110,27 +109,20 @@ def stand_in_agent(state):
     return {"messages": [AIMessage("", tool_calls=[call])]}
 
 
+def stand_in_rewrite(messages, note):
+    """The guardrail's retry with no model: writes nothing, so code fixes the reply."""
+    return AIMessage("")
+
+
 @pytest.fixture
 def stand_in_graph(db, monkeypatch):
     """The real cancel and refund tools and confirmation flow with no model calls,
     writing to the rolled-back `db` session."""
     monkeypatch.setattr(agent_tools, "SessionLocal", lambda: nullcontext(db))
     monkeypatch.setattr(cards, "SessionLocal", lambda: nullcontext(db))
-    return (
-        StateGraph(MessagesState)
-        .add_node("agent", stand_in_agent)
-        .add_node(
-            "tools",
-            ToolNode(
-                [
-                    agent_tools.cancel_order,
-                    agent_tools.request_refund,
-                    agent_tools.contact_support,
-                ]
-            ),
-        )
-        .add_edge(START, "agent")
-        .add_conditional_edges("agent", tools_condition)
-        .add_edge("tools", "agent")
-        .compile(checkpointer=InMemorySaver())
-    )
+    return agent_graph(
+        stand_in_agent,
+        [agent_tools.cancel_order, agent_tools.request_refund, agent_tools.contact_support],
+        stand_in_rewrite,
+        session_factory=lambda: nullcontext(db),
+    ).compile(checkpointer=InMemorySaver())

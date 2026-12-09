@@ -6,7 +6,7 @@ Kept apart from the route so the API, the evals and the tests run the same code.
 from collections.abc import Iterator
 from uuid import UUID
 
-from langchain_core.messages import AIMessage, HumanMessage
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import Command
 
@@ -15,6 +15,20 @@ from app.cards import order_cards, suggestions_for
 from app.config import settings
 from app.memory import thread_id_for
 from app.schemas import ChatResponse, PendingAction, RefundQuoteRead, ReturnChoice
+
+
+# After one of these tools runs in a turn, the reply is about an action, so its text
+# is held back until the claim guardrail has checked it (app/guardrail.py). Other
+# turns stream as they are written, and the final reply replaces the streamed text.
+HOLD_AFTER_TOOLS = {"cancel_order", "request_refund", "contact_support", "check_my_requests"}
+
+
+def uses_hold_tool(chunk) -> bool:
+    """A tool call being written, or a tool result, for a tool in HOLD_AFTER_TOOLS."""
+    if isinstance(chunk, ToolMessage):
+        return chunk.name in HOLD_AFTER_TOOLS
+    calls = getattr(chunk, "tool_call_chunks", None) or getattr(chunk, "tool_calls", [])
+    return any(call.get("name") in HOLD_AFTER_TOOLS for call in calls)
 
 
 class NothingToConfirm(Exception):
@@ -162,12 +176,20 @@ def stream_turn(
     selection: list[ReturnChoice] | None = None,
 ) -> Iterator[str | ChatResponse]:
     """Like run_turn, but yields the model's text as it is written, then the final
-    ChatResponse. Only the agent node's text is sent, never tool calls or results."""
+    ChatResponse. Only the agent node's text is sent, never tool calls or results.
+
+    Answering a waiting action, or a turn that has used an action tool, holds the
+    text back: the reply comes only in the final ChatResponse, after the claim
+    guardrail has checked it."""
     config = turn_config(customer_id, conversation_id)
     graph_input = start_turn(graph, config, message, confirm, selection)
+    hold = message is None  # a Confirm, Keep or form answer: an action turn
     for chunk, metadata in graph.stream(graph_input, config, stream_mode="messages"):
+        if uses_hold_tool(chunk):
+            hold = True
         if (
-            metadata["langgraph_node"] == "agent"
+            not hold
+            and metadata["langgraph_node"] == "agent"
             and isinstance(chunk, AIMessage)
             and chunk.text
         ):

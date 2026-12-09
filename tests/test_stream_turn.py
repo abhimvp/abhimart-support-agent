@@ -35,10 +35,11 @@ def test_cancel_streams_no_tool_call_and_ends_with_the_question(stream, db):
     assert db.get(Order, 1046).status == "processing"
 
 
-def test_confirm_streams_the_result(stream, db):
+def test_confirm_holds_the_result_until_it_is_checked(stream, db):
     stream(message="1046")
     *tokens, final = stream(confirm=True)
-    assert "".join(tokens) == "Order 1046 has been cancelled."
+    assert tokens == []  # an action turn: the reply comes only after the guardrail
+    assert final.reply == "Order 1046 has been cancelled."
     assert final.pending_action is None
     assert db.get(Order, 1046).status == "cancelled"
 

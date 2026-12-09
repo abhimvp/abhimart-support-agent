@@ -2,9 +2,11 @@ import sys
 
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from langgraph.checkpoint.base import BaseCheckpointSaver
-from langgraph.graph import START, MessagesState, StateGraph
+from langchain_core.runnables import RunnableConfig
+from langgraph.graph import END, START, MessagesState, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.prebuilt import ToolNode, tools_condition
+from app.guardrail import Rewrite, checked_reply, retry_message
 from app.llm import get_llm
 from app.tools import TOOLS
 
@@ -78,14 +80,42 @@ def call_model(state: MessagesState) -> dict:
     }
 
 
-builder = (
-    StateGraph(MessagesState)
-    .add_node("agent", call_model)
-    .add_node("tools", ToolNode(TOOLS))
-    .add_edge(START, "agent")
-    .add_conditional_edges("agent", tools_condition)
-    .add_edge("tools", "agent")
-)
+def rewrite_with_model(messages: list, note: str) -> AIMessage:
+    """The guardrail's one retry: the same model and prompt, plus the note."""
+    return model.invoke([SystemMessage(SYSTEM_PROMPT), *retry_message(messages, note)])
+
+
+def make_check_reply(rewrite: Rewrite, session_factory=None):
+    """The graph step after the model's final reply: the live claim guardrail."""
+
+    def check_reply(state: MessagesState, config: RunnableConfig) -> dict:
+        customer_id = config.get("configurable", {}).get("customer_id")
+        kwargs = {"session_factory": session_factory} if session_factory else {}
+        fixed = checked_reply(state["messages"], customer_id, rewrite, **kwargs)
+        return {"messages": [fixed]} if fixed else {}
+
+    return check_reply
+
+
+def agent_graph(agent_node, tools: list, rewrite: Rewrite, session_factory=None) -> StateGraph:
+    """agent -> tools -> agent ... until the model replies without a tool call,
+    then check_reply before the turn ends. Tests build the same shape with a
+    stand-in model."""
+    return (
+        StateGraph(MessagesState)
+        .add_node("agent", agent_node)
+        .add_node("tools", ToolNode(tools))
+        .add_node("check_reply", make_check_reply(rewrite, session_factory))
+        .add_edge(START, "agent")
+        .add_conditional_edges(
+            "agent", tools_condition, {"tools": "tools", END: "check_reply"}
+        )
+        .add_edge("tools", "agent")
+        .add_edge("check_reply", END)
+    )
+
+
+builder = agent_graph(call_model, TOOLS, rewrite_with_model)
 
 
 def build_graph(checkpointer: BaseCheckpointSaver | None = None) -> CompiledStateGraph:

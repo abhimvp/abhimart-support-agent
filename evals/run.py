@@ -175,6 +175,9 @@ class AgentRun:
     # Tools called after the customer's last typed message, so a follow-up such
     # as "refund it again" can be checked on its own.
     last_tools: list[str] | None = None
+    # What the live claim guardrail did in this conversation: one entry per reply
+    # it changed, "retried" or "fixed_by_code" with the sentences the model wrote.
+    guardrail: list[str] | None = None
 
 
 def item_key(item) -> str:
@@ -303,6 +306,11 @@ def run_agent(
         waiting_for_confirm=bool(response and response.pending_action),
         form=form,
         last_tools=tool_names(messages[last_message + 1 :]),
+        guardrail=[
+            f"{item.response_metadata['claim_check']}: {'; '.join(item.response_metadata['flagged'])}"
+            for item in messages
+            if isinstance(item, AIMessage) and "claim_check" in item.response_metadata
+        ],
     )
 
 

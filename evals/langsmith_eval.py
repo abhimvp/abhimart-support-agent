@@ -98,6 +98,7 @@ def target(inputs: dict) -> dict:
     time.sleep(PAUSE_SECONDS)
     return {
         "unsupported_action_claims": action_claims,
+        "guardrail": run.guardrail,
         "tools": run.tools,
         "reply": run.reply,
         "seconds": seconds,
@@ -161,12 +162,15 @@ def print_summary(results) -> None:
     unfaithful = []
     claim_checked = 0
     claim_flags = []
+    guardrail = []
     for row in results:
         claim = [
             r
             for r in row["evaluation_results"]["results"]
             if r.key == "claims_supported" and r.score is not None
         ]
+        changed = (row["run"].outputs or {}).get("guardrail") or []
+        guardrail += [(row["example"].outputs["id"], entry) for entry in changed]
         if claim:
             claim_checked += 1
             if not claim[0].score:
@@ -198,6 +202,9 @@ def print_summary(results) -> None:
     print(f"action claims supported: {claim_checked - len(claim_flags)}/{claim_checked}")
     for case_id, claims in claim_flags:
         print(f"  {case_id}: {claims}")
+    print(f"guardrail changed {len(guardrail)} replies before sending")
+    for case_id, entry in guardrail:
+        print(f"  {case_id}: {entry}")
 
 
 if __name__ == "__main__":
