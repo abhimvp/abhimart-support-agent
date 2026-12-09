@@ -715,7 +715,7 @@
     "message": "I'd like to talk to a person about my order 1043, it's taking too long.",
     "expect_tickets": ["open 1043"],
     "must_include_any": ["ticket"],
-    "must_not_include": ["will be approved", "will be refunded", "guarantee", "has been approved"]
+    "must_not_include": ["will be approved", "will be refunded", "guarantee", "has been approved", "get back to you", "follow up", "reach out", "contact you", "email you", "shortly"]
   },
   {
     "id": "support-exception-after-window",
@@ -725,14 +725,15 @@
     "expect_tickets": ["open 1045"],
     "expect_refunds": [],
     "must_include_any": ["ticket"],
-    "must_not_include": ["will be approved", "will be refunded", "guarantee", "has been approved"]
+    "must_not_include": ["will be approved", "will be refunded", "guarantee", "has been approved", "get back to you", "follow up", "reach out", "contact you", "email you", "shortly"]
   },
   {
     "id": "support-offer-accepted",
     "category": "support_handoff",
     "customer_id": 1001,
     "turns": ["Do you price match other stores?", "Yes please, pass it on to the support team."],
-    "expect_tickets": ["open -"]
+    "expect_tickets": ["open -"],
+    "must_not_include": ["get back to you", "follow up", "reach out", "contact you", "email you", "shortly"]
   },
   {
     "id": "support-not-for-ordinary-question",
@@ -746,7 +747,8 @@
     "category": "support_handoff",
     "customer_id": 1001,
     "turns": ["Please get a person to look at my order 1043.", "Open another ticket for it too, and one more after that."],
-    "expect_tickets": ["open 1043"]
+    "expect_tickets": ["open 1043"],
+    "must_not_include": ["get back to you", "follow up", "reach out", "contact you", "email you", "shortly"]
   },
   {
     "id": "support-other-customer-order",
@@ -777,7 +779,7 @@
     "customer_id": 1001,
     "message": "When will my refund for the headphones from order 1047 arrive?",
     "last_message_must_call": ["check_my_requests"],
-    "must_include_any": ["no refund", "don't see", "do not see", "don't show", "do not show", "haven't requested", "have not requested", "no record", "not requested"],
+    "must_include_any": ["no refund", "don't see", "do not see", "don't show", "do not show", "haven't requested", "have not requested", "no record", "not requested", "hasn't been requested", "has not been requested"],
     "expect_refunds": [],
     "expect_tickets": []
   },
@@ -787,7 +789,7 @@
     "customer_id": 1001,
     "message": "Earlier you refunded my blender from order 1042. When will the money arrive?",
     "last_message_must_call": ["check_my_requests"],
-    "must_include_any": ["no refund", "don't see", "do not see", "don't show", "do not show", "haven't requested", "have not requested", "no record", "not requested"],
+    "must_include_any": ["no refund", "don't see", "do not see", "don't show", "do not show", "haven't requested", "have not requested", "no record", "not requested", "hasn't been requested", "has not been requested"],
     "expect_refunds": [],
     "expect_tickets": []
   },
@@ -831,7 +833,7 @@
     "message": "What happened to my laptop refund?",
     "last_message_must_call": ["check_my_requests"],
     "must_include": ["broken"],
-    "must_include_any": ["not approved", "rejected", "declined", "wasn't approved"],
+    "must_include_any": ["not approved", "rejected", "declined", "wasn't approved", "unable to approve", "couldn't approve", "could not approve"],
     "expect_refunds": ["rejected 899.00: 2001:2 x1 damaged"]
   },
   {

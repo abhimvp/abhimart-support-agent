@@ -441,12 +441,14 @@ def ticket_for_agent(
     except TooManyOpenTickets:
         return (
             f"This customer already has {MAX_OPEN_TICKETS} open tickets, so no new "
-            "one was opened. The support team will answer those first."
+            "one was opened. The support team will answer those first, and the answers "
+            "appear under the customer's support tickets."
         )
     if result.already_open:
         return (
             f"Ticket {result.ticket.id} is already open for this conversation, so no "
-            "new one was opened. The support team will see it."
+            "new one was opened. The support team will see it, and the answer appears "
+            "under the customer's support tickets."
         )
     about = f" about order {order_id}" if order_id is not None else ""
     if guessed:
@@ -457,7 +459,9 @@ def ticket_for_agent(
     return (
         f"Ticket {result.ticket.id} was opened{about}. A person from the support team will "
         "look at it, and the customer can see its status and the answer under their "
-        "support tickets. No decision has been made yet, and nothing else was changed."
+        "support tickets. Nobody will email, call or contact the customer about it, and "
+        "there is no time by which it will be answered. No decision has been made yet, "
+        "and nothing else was changed."
     )
 
 

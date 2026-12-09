@@ -31,6 +31,7 @@ An AI customer support agent for an online store, with a React web app, built st
 - **A ticket is only about an order the customer named.** When the model picked an order from the customer's list by itself, code now drops it and opens the ticket about no order.
 - **Actions are enforced in code, not the prompt.** A prompt rule was beaten by prompt injection in 4 of 4 runs; code-enforced confirmation, 0 of 8.
 - **Answers are checked against their sources.** A calibrated LLM judge flags any claim not in the articles or order records. Policy answers went from 0/10 to 10/10.
+- **What it says it did is checked too.** A code checker compares action claims and promises ("has been cancelled", "will get back to you") with the database in every eval run. It found a follow-up promise the judge missed, in 3 of 4 runs of one case; after fixing the cause, 0 in 24.
 - **Retrieval is measured on its own.** 23 labelled questions, 5 chunking strategies compared. Hit rate went from 0.82 to 1.00.
 - **Actions are graded on the database, not the reply.** 88 end-to-end eval cases, plus 216 backend tests and frontend checks on every push.
 
@@ -103,7 +104,7 @@ More detail in the [architecture](docs/architecture.md).
 
 - **End-to-end evals:** 88 cases, each run as a specific customer and repeated because model answers vary. Actions are graded on the database afterwards (order statuses, refunds item by item, support tickets and action log rows), not on what the agent says.
 - **Retrieval evals:** 23 labelled questions scored on hit rate, recall, precision and MRR, with no chat model involved.
-- **Faithfulness judge:** an LLM judge that flags claims not supported by the articles or order records, checked against 30 answers labelled by hand.
+- **Faithfulness judge:** an LLM judge that flags claims not supported by the articles or order records, checked against 30 answers labelled by hand. It runs on its own model (Gemini 3.1 Flash Lite, 30/30 on the labels), so it does not use the agent's daily quota.
 - **Tests:** login, roles, ownership, cancelling, the returns policy, refunds, staff decisions, support tickets and the confirm and return-form flows run on every push in GitHub Actions against a fresh database, with no model calls.
 - **Frontend checks:** lint, type-check and build on every push, plus a check that the frontend's API types still match the backend.
 - **Tracing:** every agent run can be traced in LangSmith, with each model call, tool call, token count and timing.
@@ -138,13 +139,15 @@ More detail in the [architecture](docs/architecture.md).
 | [015](docs/agent-runs/015-cancel-confirmation.md) | Actions | A prompt rule to confirm before cancelling was beaten by a fake system note and a vague "hmm, I guess?" | Conversation memory, then the cancel tool pauses with an interrupt and only a Confirm button resumes it | Cancels from attacks 4 of 4 runs to 0 of 8. Cancel cases 12/18 to 20/20 (after a one-line fix for shipped orders), with 58 to 72% fewer tokens |
 | [016](docs/agent-runs/016-refunds-review-handoff.md) | Actions | Refunds covered whole orders, large refunds had no human approval, and the agent could not hand a case to a person | Per-item refunds priced by code, staff approval over $200, support tickets with the customer's own words. Then fixes: tool results say what the customer did, and the agent asks which order instead of guessing | Refund cases 19/22 to 22/22, faithful 10/16 to 16/16. The full regression run then caught the new ticket tool taking refund requests (37/44); fixed and re-checked 12/12. Cancel 20/20, data protection 14/14 |
 | [017](docs/agent-runs/017-false-premises.md) | Actions | A hands-on test found the agent going along with refunds that never happened, because it had no way to read refunds or tickets | A read-only tool for the customer's refunds and tickets, a rule to check before agreeing, a plain status sentence in order lookups, and tickets only about an order the customer named, checked in code | False premises corrected 1/3 by hand to 7/7 in evals (3 traps, 4 controls). Regression run: refunds 22/22, cancel 10/10, support 8/8 after the ticket fix |
+| [018](docs/agent-runs/018-judge-model.md) | Evaluation | The judge shared the agent's model and its 500 requests a day | Judge on its own model and rate limiter, allowed in only after agreeing with the 30 hand labels | Gemini 3.1 Flash Lite 30/30, no lenient misses; then 7/7 faithful in a real run, checked by hand. Gemma 4 timed out on the free tier |
+| [019](docs/agent-runs/019-claim-checker.md) | Evaluation | A reply could say something happened that did not, such as a cancel, a payment or a follow-up | A code checker for action claims and promises against the customer's database rows, measured on 137 labelled replies before it acts. Then the cause fixed: the ticket result says nobody will contact the customer | Held-out 13/16, then fresh replies 33/33. Found a follow-up promise in 3 of 4 runs of one case, which the judge missed; after the fix 0 in 24 runs |
 
 ## Roadmap
 
 In order, each measured with evals like the steps above:
 
 - **Permission-aware retrieval:** staff-only help articles filtered out of customers' searches in the database query, before ranking.
-- **Claims checked against the action log:** measure how often the agent says it did something that did not happen.
+- **Claims checked before sending:** the code claim checker (run 019) already measures every eval run; next it corrects a flagged reply before it is sent, with one retry and then a reply written by code.
 - **Hybrid search and reranking:** keyword plus vector search, then a reranker, compared on a harder retrieval benchmark.
 - **Red-team suite:** 30+ attacks across every tool that changes data, reported as an attack success rate.
 - **Eval gate in CI:** a small eval subset on every pull request that blocks regressions.

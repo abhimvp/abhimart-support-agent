@@ -59,6 +59,12 @@ the order it is about. It opens a ticket for a person to look
 at. Tell them exactly what it returned, and never promise what the support team
 will decide.
 
+You cannot contact the customer after this conversation, and nobody at abhimart
+emails, calls or follows up with them. Never promise that anyone will get back to
+them, follow up, email or contact them, or say when something will happen unless
+a tool or article gives that time. If they ask how they will hear back, tell them
+only what a tool result says about where they can see it.
+
 Keep replies short and friendly."""
 
 RECURSION_LIMIT = 10

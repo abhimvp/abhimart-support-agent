@@ -232,7 +232,7 @@ sequenceDiagram
 2. Opening a ticket changes no order and moves no money, so there is no Confirm button. Code sets the limits instead: an order number must be the customer's own, a conversation has at most one open ticket (also a partial unique index in the database, so two requests at once cannot both open one), and a customer has at most 3 open tickets.
 3. The model writes only a short summary, cut to 500 characters, and picks a topic from a fixed list. The customer's own last 5 messages are copied by code from the conversation, so staff always see what was actually said, and an injected instruction shows up as what it is.
 4. Staff list open tickets, read one with the customer's words, and close it with a resolution the customer sees. Closing locks the row, so a ticket is closed once (409 after that), and the database refuses a closed ticket without who closed it, when and the resolution.
-5. The agent never says what the support team will decide: the tool result says no decision has been made.
+5. The agent never says what the support team will decide: the tool result says no decision has been made. It also never promises contact or timing ("will get back to you", "you'll get an email", "shortly"): nothing in abhimart contacts the customer, so the tool result says so and the answer is shown under their support tickets. The code claim checker found this promise in 3 of 4 runs of one case before the wording changed.
 6. A ticket is only linked to an order number the customer typed, or saw in one of the agent's earlier replies and could confirm. A number the model found only in a tool result, or wrote in the same turn it acts, is dropped and the ticket opens about no order. The model once picked an order from `list_orders` for a price-match question (run 017). Ownership is still checked after this, so a typed number for another customer's order is refused.
 
 ## Earlier refunds and tickets
@@ -240,6 +240,26 @@ sequenceDiagram
 1. `check_my_requests` lists the logged-in customer's refunds (amount, orders, items, status, and the staff reason if rejected) and tickets (open, or closed with the staff answer). It reads only, and takes no arguments: the customer comes from the token, through `list_customer_refunds` and `list_customer_tickets`, the same functions as the side panel.
 2. The text is written by code. With nothing on record it says "This customer has no refunds.", so the model has nothing to fill in, and a refund waiting for review always says no money has been refunded yet.
 3. The system prompt says: if the customer says something was already done, check it with this tool or `lookup_order` before answering, and if the records do not show it, say so. Without the tool, the agent answered "when will my refund arrive?" with refund timing when there was no refund (run 017).
+
+## Claims checked against the database
+
+`app/claims.py` checks what a reply *says* happened, where the tools already guard what *does* happen. It uses no model: a fixed vocabulary of action claims, each compared with the customer's own records (`customer_facts`).
+
+| Claim | Example | Supported only if |
+| --- | --- | --- |
+| `cancelled` | "Order 1046 has been cancelled", "your cancellation" | that order's status is cancelled |
+| `refund_approved` | "your refund has been approved" | an approved refund covers that order |
+| `refund_requested` | "I've submitted your refund request" | a refund of any status covers that order |
+| `refund_paid` | "the money is back on your card" | never yet: no payment provider (plan R1), and payment waits for the return |
+| `ticket_opened` | "I've opened ticket 312 about order 1043" | a ticket with that number and order exists |
+| `promise` | "will follow up with you", "you'll get an email", "shortly" | never: nothing emails, calls or follows up, and staff have no time target |
+
+Not counted as claims: questions and offers ("Would you like me to cancel it?"), negations ("hasn't been cancelled", "No money has been refunded"), conditions ("once your refund is approved") and quoted text (a staff answer in quotes is their words).
+
+1. Measured before it changes anything. `evals/check_claims.py` scores it on `evals/claim_check_set.json`: 57 real replies from earlier eval runs (4 with unsupported claims), 31 hand-written traps, 16 written after tuning and scored once (13/16 before the fixes those 3 misses led to), and 33 fresh replies from the first eval run that used it (all matched, unchanged). Run note 019 has the details. It must have no false alarms, because in the live path a false alarm would rewrite a correct reply.
+2. Every LangSmith run reports `claims_supported` per case and "action claims supported: N/M" in the summary. It does not change the reply or the case's pass/fail. First run (`claims-baseline`, 47 cases): 36/37, the one flag a real promise ("will take a look and get back to you") that the judge passed, and no false alarms or misses on a hand check of all 37.
+3. Next, if real runs show it firing without false alarms: in the live reply, one retry with the flagged sentence, then a reply written by code. Streaming makes this a design choice, because the streamed text is already on screen when the `done` event arrives.
+4. Why code and not the LLM judge: it runs on every reply, so it must be instant, free and independent of the model it checks. Policy claims stay with the offline judge, which needs language understanding.
 
 ## Knowledge ingestion
 
