@@ -7,7 +7,7 @@ call, and the database is rolled back after each test.
 from uuid import uuid4
 
 import pytest
-from langchain_core.messages import AIMessage, HumanMessage
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
@@ -15,7 +15,7 @@ from app.chat import run_turn
 from app.memory import thread_id_for
 from app.models import SupportTicket
 from app.support_service import MAX_OPEN_TICKETS, close_ticket, open_ticket
-from app.tools import customer_words, ticket_for_agent
+from app.tools import customer_words, numbers_the_customer_saw, ticket_for_agent
 
 ASHA, BEN = 1001, 1002
 SAM = 1
@@ -70,6 +70,45 @@ def test_a_ticket_need_not_be_about_an_order(stand_in_graph, db):
     run_turn(stand_in_graph, ASHA, uuid4(), message="support")
     [ticket] = tickets(db, ASHA)
     assert ticket.order_id is None
+
+
+# Which order a ticket is about: only one the customer gave or was shown
+
+
+def test_an_order_the_customer_never_gave_is_dropped(db):
+    # The drift run: a price-match question, and the model picked 1043 from
+    # list_orders by itself.
+    messages = [
+        HumanMessage("Do you price match other stores?"),
+        AIMessage("I don't have that information. Shall I pass it to the team?"),
+        HumanMessage("Yes please, pass it on to the support team."),
+        ToolMessage('[{"id": 1043, "status": "shipped"}]', tool_call_id="c1"),
+    ]
+    reply = ticket_for_agent(db, ASHA, "c-guess", "other", "Price match.", messages, 1043)
+    [ticket] = tickets(db, ASHA)
+    assert ticket.order_id is None
+    assert reply.startswith(f"Ticket {ticket.id} was opened. It is not linked to an order")
+
+
+def test_an_order_the_agent_showed_and_the_customer_confirmed_is_kept(db):
+    messages = [
+        HumanMessage("My backpack is taking too long."),
+        AIMessage("Is that order 1043?"),
+        HumanMessage("Yes, get a person to look at it."),
+    ]
+    reply = ticket_for_agent(db, ASHA, "c-ok", "delivery_problem", "Late.", messages, 1043)
+    [ticket] = tickets(db, ASHA)
+    assert ticket.order_id == 1043
+    assert reply.startswith(f"Ticket {ticket.id} was opened about order 1043.")
+
+
+def test_numbers_the_agent_writes_in_the_same_turn_do_not_count():
+    messages = [
+        HumanMessage("I want a person, order 1047 please"),
+        AIMessage("Opening a ticket for 1045."),
+        ToolMessage("order 1042", tool_call_id="c1"),
+    ]
+    assert numbers_the_customer_saw(messages) == {1047}
 
 
 def test_customer_words_keeps_only_the_customers_last_messages():

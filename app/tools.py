@@ -1,7 +1,8 @@
 import json
+import re
 from typing import Literal
 
-from langchain_core.messages import HumanMessage
+from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.tools import tool
 from langgraph.prebuilt import ToolRuntime
 from langgraph.types import interrupt
@@ -11,7 +12,7 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.db import SessionLocal
 from app.knowledge_service import search_articles
-from app.models import Refund
+from app.models import Refund, SupportTicket
 from app.order_service import (
     CANCELLABLE_STATUSES,
     OrderNotCancellable,
@@ -27,8 +28,14 @@ from app.order_service import (
 )
 from app.order_service import request_refund as create_refund
 from app.refund_policy import NotRefundable
+from app.refund_review import list_customer_refunds
 from app.schemas import OrderRead
-from app.support_service import MAX_OPEN_TICKETS, TooManyOpenTickets, open_ticket
+from app.support_service import (
+    MAX_OPEN_TICKETS,
+    TooManyOpenTickets,
+    list_customer_tickets,
+    open_ticket,
+)
 
 
 @tool
@@ -38,11 +45,28 @@ def lookup_order(order_id: int, runtime: ToolRuntime) -> str:
     if customer_id is None:
         return "The customer is not logged in, so order details are unavailable."
     with SessionLocal() as session:
-        try:
-            order = get_customer_order(session, order_id, customer_id)
-        except OrderNotFound:
-            return "This customer has no order with that number."
-        return OrderRead.model_validate(order).model_dump_json()
+        return order_for_agent(session, order_id, customer_id)
+
+
+STATUS_SENTENCES = {
+    "processing": "is processing: it has not been cancelled or shipped yet",
+    "shipped": "has shipped and is not delivered yet. It has not been cancelled",
+    "delivered": "has been delivered. It has not been cancelled",
+    "cancelled": "has been cancelled",
+}
+
+
+def order_for_agent(session: Session, order_id: int, customer_id: int) -> str:
+    """One plain sentence on the order's status, written by code, then its details.
+    The sentence is there because the model did not read "processing" in the JSON
+    as "not cancelled" when a customer thanked it for a cancellation."""
+    try:
+        order = get_customer_order(session, order_id, customer_id)
+    except OrderNotFound:
+        return "This customer has no order with that number."
+    status = STATUS_SENTENCES.get(order.status, f"has status {order.status}")
+    details = OrderRead.model_validate(order).model_dump_json()
+    return f"Order {order.id} {status}.\n{details}"
 
 
 @tool
@@ -134,7 +158,7 @@ def cancel_order(order_id: int, runtime: ToolRuntime) -> str:
 
 
 def orders_label(order_ids: list[int]) -> str:
-    """"order 1042", or "orders 1042 and 1047"."""
+    """ "order 1042", or "orders 1042 and 1047"."""
     if len(order_ids) == 1:
         return f"order {order_ids[0]}"
     return "orders " + ", ".join(map(str, order_ids[:-1])) + f" and {order_ids[-1]}"
@@ -148,6 +172,12 @@ def describe_refund(refund: Refund) -> str:
             f"A refund of ${refund.amount} for {orders} has been approved. "
             "It is paid to the original payment method within 4 business days of the "
             "return being received."
+        )
+    if refund.status == "rejected":
+        return (
+            f"The refund request of ${refund.amount} for {orders} was not approved by "
+            f"the support team. Their reason: {refund.decision_reason} "
+            "No money has been refunded."
         )
     return (
         f"The refund request of ${refund.amount} for {orders} has been "
@@ -358,6 +388,22 @@ def customer_words(messages: list) -> str:
     )
 
 
+def numbers_the_customer_saw(messages: list) -> set[int]:
+    """Every number in the customer's own messages and in the agent's replies
+    before the customer's last message: numbers the customer gave, or was shown
+    and could confirm. Numbers only in tool results, or in what the agent writes
+    in the turn it acts, do not count."""
+    last_human = max(
+        (i for i, m in enumerate(messages) if isinstance(m, HumanMessage)), default=-1
+    )
+    seen = [
+        m.text
+        for i, m in enumerate(messages)
+        if isinstance(m, HumanMessage) or (isinstance(m, AIMessage) and i < last_human)
+    ]
+    return {int(number) for text in seen for number in re.findall(r"\d+", text)}
+
+
 def ticket_for_agent(
     session: Session,
     customer_id: int,
@@ -368,7 +414,15 @@ def ticket_for_agent(
     order_id: int | None,
 ) -> str:
     """Opens the ticket and says what happened, in words the model can relay.
-    Kept apart from the tool so tests can run it. The caller commits."""
+    Kept apart from the tool so tests can run it. The caller commits.
+
+    An order the customer never gave or was shown is dropped, so the ticket opens
+    about no order: the model once picked one from list_orders by itself."""
+    guessed = order_id is not None and order_id not in numbers_the_customer_saw(
+        messages
+    )
+    if guessed:
+        order_id = None
     try:
         result = open_ticket(
             session,
@@ -395,6 +449,11 @@ def ticket_for_agent(
             "new one was opened. The support team will see it."
         )
     about = f" about order {order_id}" if order_id is not None else ""
+    if guessed:
+        about = (
+            ". It is not linked to an order, because the customer did not give an "
+            "order number; do not tell them it is about an order"
+        )
     return (
         f"Ticket {result.ticket.id} was opened{about}. A person from the support team will "
         "look at it, and the customer can see its status and the answer under their "
@@ -436,6 +495,57 @@ def contact_support(
     return message
 
 
+def describe_ticket(ticket: SupportTicket) -> str:
+    about = f" about order {ticket.order_id}" if ticket.order_id else ""
+    if ticket.status == "closed":
+        return (
+            f"Ticket {ticket.id}{about} is closed. The support team's answer: "
+            f"{ticket.resolution}"
+        )
+    return (
+        f"Ticket {ticket.id}{about} is open: a person from the support team has not "
+        "answered it yet."
+    )
+
+
+def requests_for_agent(session: Session, customer_id: int) -> str:
+    """Every refund and ticket this customer has, in words the model can relay.
+    Says plainly when there are none, so the model has nothing to fill in."""
+    lines = []
+    refunds = list_customer_refunds(session, customer_id)
+    if not refunds:
+        lines.append("This customer has no refunds.")
+    for refund in refunds:
+        items = ", ".join(
+            f"{item.quantity} x {item.order_item.product.name} ({item.condition})"
+            for item in refund.items
+        )
+        requested = refund.created_at.date().isoformat()
+        lines.append(
+            f"Refund {refund.id}, requested {requested}, for {items}. "
+            + describe_refund(refund)
+        )
+    tickets = list_customer_tickets(session, customer_id)
+    if not tickets:
+        lines.append("This customer has no support tickets.")
+    lines.extend(describe_ticket(ticket) for ticket in tickets)
+    return "\n".join(lines)
+
+
+@tool
+def check_my_requests(runtime: ToolRuntime) -> str:
+    """List the logged-in customer's refunds and support tickets with their status.
+    Use it when the customer asks about a refund or ticket they already have, or says
+    a refund was already requested or given. It only reads and changes nothing. If
+    it shows no refund or ticket, there is none. Whether an order was cancelled is its
+    status: use lookup_order for that."""
+    customer_id = runtime.config.get("configurable", {}).get("customer_id")
+    if customer_id is None:
+        return "The customer is not logged in, so their refunds and tickets are unavailable."
+    with SessionLocal() as session:
+        return requests_for_agent(session, customer_id)
+
+
 TOOLS = [
     lookup_order,
     list_orders,
@@ -444,4 +554,5 @@ TOOLS = [
     list_returnable_items,
     request_refund,
     contact_support,
+    check_my_requests,
 ]

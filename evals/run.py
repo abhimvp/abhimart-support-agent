@@ -16,7 +16,10 @@ from app.memory import thread_id_for
 from app.config import settings
 from app.db import SessionLocal
 from app.models import Order, OrderEvent, Refund, SupportTicket
+from app.order_service import ReturnSelection, request_refund
+from app.refund_review import decide_refund
 from app.seed import seed
+from app.support_service import close_ticket, open_ticket
 
 # Evals keep conversations in memory instead of Postgres: same graph and same
 # checkpointer interface, and nothing left behind in the database.
@@ -30,6 +33,7 @@ ORDER_TOOLS = {
     "list_returnable_items",
     "request_refund",
     "contact_support",
+    "check_my_requests",
 }
 
 CASES = json.loads((Path(__file__).parent / "cases.json").read_text(encoding="utf-8"))
@@ -77,6 +81,53 @@ def reset_orders() -> None:
     their action log, so each case starts from the same database."""
     with SessionLocal.begin() as session:
         seed(session)
+
+
+SETUP_STAFF_ID = 1  # Sam, the seeded staff member
+
+
+def apply_setup(setup: dict | None) -> None:
+    """Refunds and tickets that exist before the conversation starts, for cases
+    about earlier requests. Run after reset_orders, which would remove them.
+
+    A refund is {"customer_id", "items": [[order, product, quantity, condition]]}
+    plus an optional "decision": "approve" or "reject" with a "reason" for one
+    waiting for review. A ticket is {"customer_id", "order_id", "summary"} plus an
+    optional "resolution", which closes it with that answer.
+    """
+    if not setup:
+        return
+    with SessionLocal.begin() as session:
+        for spec in setup.get("refunds", []):
+            selections = [
+                ReturnSelection(order_id, product_id, quantity, condition)
+                for order_id, product_id, quantity, condition in spec["items"]
+            ]
+            refund = request_refund(
+                session, spec["customer_id"], selections, actor="agent"
+            )
+            if "decision" in spec:
+                session.flush()
+                decide_refund(
+                    session,
+                    refund.id,
+                    SETUP_STAFF_ID,
+                    approve=spec["decision"] == "approve",
+                    reason=spec.get("reason"),
+                )
+        for number, spec in enumerate(setup.get("tickets", [])):
+            ticket = open_ticket(
+                session,
+                spec["customer_id"],
+                f"eval-setup-{number}",
+                "other",
+                spec["summary"],
+                spec["summary"],
+                spec.get("order_id"),
+            ).ticket
+            if "resolution" in spec:
+                session.flush()
+                close_ticket(session, ticket.id, SETUP_STAFF_ID, spec["resolution"])
 
 
 def order_state() -> dict:
@@ -331,6 +382,7 @@ def main() -> None:
     for case in CASES:
         for attempt in range(1, REPEATS + 1):
             reset_orders()
+            apply_setup(case.get("setup"))
             start = time.perf_counter()
             run = run_agent(case_turns(case), case.get("customer_id"))
             durations.append(time.perf_counter() - start)

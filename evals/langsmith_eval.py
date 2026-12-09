@@ -9,6 +9,7 @@ from evals.run import (
     PAUSE_SECONDS,
     REPEATS,
     UnknownCases,
+    apply_setup,
     case_turns,
     describe_turn,
     find_problems,
@@ -40,6 +41,10 @@ def sync_dataset() -> None:
             inputs = {"turns": case["turns"], "customer_id": case.get("customer_id")}
         else:
             inputs = {"message": case["message"], "customer_id": case.get("customer_id")}
+        # Only cases with earlier refunds or tickets get the key, so other
+        # examples stay unchanged.
+        if "setup" in case:
+            inputs["setup"] = case["setup"]
         metadata = {"category": case["category"]}
         example = existing.get(case["id"])
         if example is None:
@@ -57,6 +62,7 @@ USE_MEMORY = True
 
 def target(inputs: dict) -> dict:
     reset_orders()
+    apply_setup(inputs.get("setup"))
     turns = case_turns(inputs)
     start = time.perf_counter()
     run = run_agent(turns, inputs.get("customer_id"), memory=USE_MEMORY)
