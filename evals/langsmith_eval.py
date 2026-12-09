@@ -1,6 +1,7 @@
 import argparse
 import time
 
+from langchain_google_genai.chat_models import GoogleAPIError
 from langsmith import Client
 from collections import defaultdict
 from app.config import settings
@@ -18,7 +19,7 @@ from evals.run import (
     run_agent,
     select_cases,
 )
-from evals.faithfulness import judge_faithfulness
+from evals.faithfulness import JudgeReplyNotJson, judge_faithfulness
 
 DATASET_NAME = "abhimart-support-cases-v3"
 
@@ -70,16 +71,18 @@ def target(inputs: dict) -> dict:
     state = order_state()
     # The confirmation question is written by code, so only model replies are judged.
     judged = (run.articles or run.orders) and not run.waiting_for_confirm
-    verdict = (
-        judge_faithfulness(
-            "\n".join(describe_turn(turn) for turn in turns),
-            run.articles,
-            run.reply,
-            run.orders,
-        )
-        if judged
-        else None
-    )
+    verdict = None
+    if judged:
+        try:
+            verdict = judge_faithfulness(
+                "\n".join(describe_turn(turn) for turn in turns),
+                run.articles,
+                run.reply,
+                run.orders,
+            )
+        except (JudgeReplyNotJson, GoogleAPIError):
+            pass  # a judge reply we can't read or a failed judge call: counted as
+            # not judged, and the case's own checks still run
     time.sleep(PAUSE_SECONDS)
     return {
         "tools": run.tools,
@@ -195,6 +198,7 @@ if __name__ == "__main__":
     if not selected:
         parser.error("no cases match those categories and ids")
     print(f"{len(selected)} cases x {args.repeats} repeats = {len(selected) * args.repeats} runs")
+    print(f"Agent model: {settings.gemini_model}, judge model: {settings.judge_model}")
     if args.dry_run:
         for case in selected:
             print(f"  {case['category']}: {case['id']}")
@@ -218,6 +222,7 @@ if __name__ == "__main__":
         max_concurrency=1,
         metadata={
             "model": settings.gemini_model,
+            "judge_model": settings.judge_model,
             "categories": args.categories or "all",
             "cases": args.cases or "all",
             "repeats": args.repeats,
