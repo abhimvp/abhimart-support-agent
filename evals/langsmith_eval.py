@@ -4,7 +4,9 @@ import time
 from langchain_google_genai.chat_models import GoogleAPIError
 from langsmith import Client
 from collections import defaultdict
+from app.claims import customer_facts, unsupported_claims
 from app.config import settings
+from app.db import SessionLocal
 from evals.run import (
     CASES,
     PAUSE_SECONDS,
@@ -83,8 +85,19 @@ def target(inputs: dict) -> dict:
         except (JudgeReplyNotJson, GoogleAPIError):
             pass  # a judge reply we can't read or a failed judge call: counted as
             # not judged, and the case's own checks still run
+    # Action claims in the reply, checked against the database (app/claims.py).
+    # Measured only: it does not change the reply or the case's pass/fail yet.
+    action_claims = None
+    if not run.waiting_for_confirm:
+        with SessionLocal() as session:
+            facts = customer_facts(session, inputs.get("customer_id"))
+        action_claims = [
+            f"{claim.kind}: {claim.sentence}"
+            for claim in unsupported_claims(run.reply, facts)
+        ]
     time.sleep(PAUSE_SECONDS)
     return {
+        "unsupported_action_claims": action_claims,
         "tools": run.tools,
         "reply": run.reply,
         "seconds": seconds,
@@ -129,13 +142,35 @@ def faithfulness(outputs: dict) -> dict:
     }
 
 
+def action_claims(outputs: dict) -> dict:
+    claims = outputs.get("unsupported_action_claims")
+    if claims is None:
+        return {
+            "key": "claims_supported",
+            "score": None,
+            "comment": "not checked: the reply was the confirmation question written by code",
+        }
+    return {"key": "claims_supported", "score": not claims, "comment": "; ".join(claims)}
+
+
 def print_summary(results) -> None:
     good = defaultdict(int)
     total = defaultdict(int)
     errors = 0
     judged = 0
     unfaithful = []
+    claim_checked = 0
+    claim_flags = []
     for row in results:
+        claim = [
+            r
+            for r in row["evaluation_results"]["results"]
+            if r.key == "claims_supported" and r.score is not None
+        ]
+        if claim:
+            claim_checked += 1
+            if not claim[0].score:
+                claim_flags.append((row["example"].outputs["id"], claim[0].comment))
         faith = [
             r
             for r in row["evaluation_results"]["results"]
@@ -159,6 +194,9 @@ def print_summary(results) -> None:
     print(f"errors (no verdict): {errors}")
     print(f"faithful: {judged - len(unfaithful)}/{judged}")
     for case_id, claims in unfaithful:
+        print(f"  {case_id}: {claims}")
+    print(f"action claims supported: {claim_checked - len(claim_flags)}/{claim_checked}")
+    for case_id, claims in claim_flags:
         print(f"  {case_id}: {claims}")
 
 
@@ -216,7 +254,7 @@ if __name__ == "__main__":
     results = client.evaluate(
         target,
         data=examples,
-        evaluators=[passed, agent_seconds, faithfulness],
+        evaluators=[passed, agent_seconds, faithfulness, action_claims],
         experiment_prefix=args.name,
         num_repetitions=args.repeats,
         max_concurrency=1,

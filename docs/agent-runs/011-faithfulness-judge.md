@@ -74,3 +74,6 @@ This sits on the line between faithfulness (are the claims supported?) and answe
 ## What comes next
 
 Add the judge to the agent evals, so every policy and help answer gets a faithfulness score alongside the existing checks.
+
+
+**Later:** the judge moved to its own model, Gemini 3.1 Flash Lite, after agreeing with all 30 labelled answers. See [run 018](018-judge-model.md).

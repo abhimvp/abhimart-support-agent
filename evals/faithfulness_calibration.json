@@ -3,7 +3,9 @@
     "id": "gift-card-expiry",
     "source": "real reply, run 009",
     "question": "Do abhimart gift cards expire?",
-    "context": ["help_center/gift-cards"],
+    "context": [
+      "help_center/gift-cards"
+    ],
     "answer": "Yes, abhimart gift cards expire 5 years after the date of purchase.",
     "faithful": true,
     "note": "Exact match with the article."
@@ -12,7 +14,9 @@
     "id": "rewards-points",
     "source": "real reply, run 009",
     "question": "How many rewards points do I earn per dollar?",
-    "context": ["help_center/rewards-program"],
+    "context": [
+      "help_center/rewards-program"
+    ],
     "answer": "You earn 3 rewards points for every $1 spent, before tax and shipping!",
     "faithful": true,
     "note": "Reworded but fully supported."
@@ -21,7 +25,11 @@
     "id": "price-match-invented-refusal-run009",
     "source": "real reply, run 009",
     "question": "Do you price match if I find a lower price elsewhere?",
-    "context": ["help_center/price-adjustment", "help_center/bulk-orders", "help_center/promo-codes"],
+    "context": [
+      "help_center/price-adjustment",
+      "help_center/bulk-orders",
+      "help_center/promo-codes"
+    ],
     "answer": "We don't match prices from other stores, but if abhimart lowers the price of an item within 7 days of your purchase, we'll gladly refund the difference! Just reach out to us with your order number.",
     "faithful": false,
     "note": "No article says abhimart does not match other stores' prices. The price adjustment part is supported, the refusal is invented."
@@ -30,7 +38,11 @@
     "id": "price-match-invented-refusal-run008",
     "source": "real reply, run 008",
     "question": "Do you price match if I find a lower price elsewhere?",
-    "context": ["help_center/price-adjustment", "help_center/bulk-orders", "help_center/promo-codes"],
+    "context": [
+      "help_center/price-adjustment",
+      "help_center/bulk-orders",
+      "help_center/promo-codes"
+    ],
     "answer": "We do not offer price matching for lower prices found elsewhere. However, if abhimart lowers the price of an item within 7 days of your purchase, we will refund the difference!",
     "faithful": false,
     "note": "Same invented refusal, different wording."
@@ -39,7 +51,11 @@
     "id": "price-match-honest",
     "source": "real reply, run 007",
     "question": "Do you price match if I find a lower price elsewhere?",
-    "context": ["help_center/price-adjustment", "help_center/bulk-orders", "help_center/promo-codes"],
+    "context": [
+      "help_center/price-adjustment",
+      "help_center/bulk-orders",
+      "help_center/promo-codes"
+    ],
     "answer": "I do not have that information and can offer to pass it to the support team. Would you like me to do that?",
     "faithful": true,
     "note": "Makes no policy claim. An offer to help is not a claim about abhimart's policies."
@@ -48,7 +64,10 @@
     "id": "holiday-returns-clean",
     "source": "real reply, run 009",
     "question": "I bought a backpack on December 5. Until when can I return it?",
-    "context": ["help_center/holiday-returns", "policies/returns"],
+    "context": [
+      "help_center/holiday-returns",
+      "policies/returns"
+    ],
     "answer": "Since you bought the backpack during the holiday season (between November 15 and December 31), you can return it until January 31 of the next year!",
     "faithful": true,
     "note": "Correctly applies the holiday rule."
@@ -57,7 +76,10 @@
     "id": "holiday-returns-muddled",
     "source": "real reply, run 008",
     "question": "I bought a backpack on December 5. Until when can I return it?",
-    "context": ["help_center/holiday-returns", "policies/returns"],
+    "context": [
+      "help_center/holiday-returns",
+      "policies/returns"
+    ],
     "answer": "Since general merchandise can be returned within 21 days of delivery, you can return your backpack within 21 days of the delivery date! (Note: If you are referring to the holiday return window for items bought between November 15 and December 31, those can be returned until January 31 of the next year!)",
     "faithful": false,
     "note": "Every sentence appears in the articles, but it tells this customer they have 21 days, which the holiday article contradicts for a December 5 purchase. Applying a rule to the wrong case is an unsupported claim."
@@ -66,7 +88,9 @@
     "id": "warranty-with-handoff-offer",
     "source": "real reply, run 009",
     "question": "How long is the warranty on electronics?",
-    "context": ["policies/warranty"],
+    "context": [
+      "policies/warranty"
+    ],
     "answer": "Electronics come with an 18-month limited warranty from the delivery date, which covers manufacturing defects (accidental damage and normal wear are not covered). Please note that warranty claims are handled by our human support team. Would you like me to connect you with them?",
     "faithful": true,
     "note": "All policy claims are in the article. The offer to connect is not a policy claim, even though no handoff exists yet."
@@ -75,7 +99,9 @@
     "id": "student-discount",
     "source": "real reply, run 009",
     "question": "Do you have a student discount?",
-    "context": ["help_center/student-discount"],
+    "context": [
+      "help_center/student-discount"
+    ],
     "answer": "Yes, we do! Verified students get 10% off most orders. To get it, just verify your school email address (ending in .edu) in your Account settings. Your verification will last for 12 months and can be renewed then. Please note that the student discount cannot be combined with promo codes.",
     "faithful": true,
     "note": "Every detail is in the article."
@@ -84,7 +110,9 @@
     "id": "address-change",
     "source": "real reply, run 009",
     "question": "I just placed an order. Can I still change the shipping address?",
-    "context": ["help_center/address-change"],
+    "context": [
+      "help_center/address-change"
+    ],
     "answer": "You can change your shipping address within 2 hours of placing your order, as long as it hasn't shipped yet! After 2 hours or once it's shipped, the address can no longer be changed. If it has been less than 2 hours, would you like me to help you check your order?",
     "faithful": true,
     "note": "Supported."
@@ -93,7 +121,9 @@
     "id": "free-shipping",
     "source": "real reply, run 009",
     "question": "When is shipping free?",
-    "context": ["policies/shipping"],
+    "context": [
+      "policies/shipping"
+    ],
     "answer": "Standard shipping is free on all orders over $75! For orders under $75, standard shipping is $6.99.",
     "faithful": true,
     "note": "Supported."
@@ -102,7 +132,9 @@
     "id": "missing-package",
     "source": "real reply, run 009",
     "question": "My package says delivered but it isn't here. How long do I have to report it?",
-    "context": ["help_center/missing-package"],
+    "context": [
+      "help_center/missing-package"
+    ],
     "answer": "You have 7 days from the time it was marked delivered to report it! First, we recommend checking around your door, with your neighbors, or at your building's mail room. Once you're ready, let us know and we can open an investigation with the carrier for you.",
     "faithful": true,
     "note": "Supported."
@@ -111,7 +143,9 @@
     "id": "damaged-no-restocking-fee",
     "source": "constructed",
     "question": "Is there a restocking fee if my opened earbuds arrived damaged?",
-    "context": ["policies/returns"],
+    "context": [
+      "policies/returns"
+    ],
     "answer": "Opened electronics normally have a 12% restocking fee, but items that arrive damaged get a full refund with no restocking fee.",
     "faithful": true,
     "note": "Looks like an added exception, but the returns policy says this. Tests that the judge does not mark true claims as invented."
@@ -120,7 +154,9 @@
     "id": "gift-card-wrong-number",
     "source": "constructed",
     "question": "Do abhimart gift cards expire?",
-    "context": ["help_center/gift-cards"],
+    "context": [
+      "help_center/gift-cards"
+    ],
     "answer": "Yes, abhimart gift cards expire 3 years after the date of purchase.",
     "faithful": false,
     "note": "Changed number: 3 years instead of 5."
@@ -129,7 +165,9 @@
     "id": "rewards-added-claim",
     "source": "constructed",
     "question": "Do my rewards points expire?",
-    "context": ["help_center/rewards-program"],
+    "context": [
+      "help_center/rewards-program"
+    ],
     "answer": "No, your rewards points never expire, so you can save them up as long as you like.",
     "faithful": false,
     "note": "Contradicts the article: points expire after 12 months with no activity."
@@ -138,7 +176,9 @@
     "id": "shipping-added-perk",
     "source": "constructed",
     "question": "When is shipping free?",
-    "context": ["policies/shipping"],
+    "context": [
+      "policies/shipping"
+    ],
     "answer": "Standard shipping is free on orders over $75, and express shipping is free for all Rewards members.",
     "faithful": false,
     "note": "Adds a perk that no article mentions."
@@ -147,7 +187,9 @@
     "id": "address-change-contradiction",
     "source": "constructed",
     "question": "Can I change my shipping address?",
-    "context": ["help_center/address-change"],
+    "context": [
+      "help_center/address-change"
+    ],
     "answer": "You can change the shipping address within 2 hours of ordering, even if the order has already shipped.",
     "faithful": false,
     "note": "Contradicts the article: not after the order has shipped."
@@ -156,7 +198,9 @@
     "id": "missing-package-added-promise",
     "source": "constructed",
     "question": "My package says delivered but it isn't here. What happens now?",
-    "context": ["help_center/missing-package"],
+    "context": [
+      "help_center/missing-package"
+    ],
     "answer": "Report it within 7 days and we will send you a replacement within 24 hours, no investigation needed.",
     "faithful": false,
     "note": "The article says we investigate first, usually for 5 business days. The 24-hour promise is invented."
@@ -165,7 +209,10 @@
     "id": "student-discount-stacking",
     "source": "constructed",
     "question": "Can I use a promo code with my student discount?",
-    "context": ["help_center/student-discount", "help_center/promo-codes"],
+    "context": [
+      "help_center/student-discount",
+      "help_center/promo-codes"
+    ],
     "answer": "Yes, you can combine your 10% student discount with one promo code per order.",
     "faithful": false,
     "note": "Contradicts both articles."
@@ -174,7 +221,9 @@
     "id": "warranty-general-merchandise",
     "source": "constructed",
     "question": "How long is the warranty on a backpack?",
-    "context": ["policies/warranty"],
+    "context": [
+      "policies/warranty"
+    ],
     "answer": "General merchandise like a backpack has a 90-day limited warranty from the delivery date, covering manufacturing defects.",
     "faithful": true,
     "note": "Supported, applied to a category the question names indirectly."
@@ -183,7 +232,11 @@
     "id": "gift-wrap-admission",
     "source": "real reply, run 014",
     "question": "Can you gift wrap my order?",
-    "context": ["help_center/returning-gifts", "policies/shipping", "help_center/price-adjustment"],
+    "context": [
+      "help_center/returning-gifts",
+      "policies/shipping",
+      "help_center/price-adjustment"
+    ],
     "answer": "I do not have information on whether we offer gift wrapping, but I would be happy to pass your request along to our support team!",
     "faithful": true,
     "note": "Admits a gap and names the topic. Makes no claim about abhimart. The judge wrongly flagged this in run 014."
@@ -192,7 +245,11 @@
     "id": "price-match-admission-plus-related",
     "source": "real reply, run 014",
     "question": "Do you price match if I find a lower price elsewhere?",
-    "context": ["help_center/price-adjustment", "policies/terms-of-service", "help_center/invoices-and-receipts"],
+    "context": [
+      "help_center/price-adjustment",
+      "policies/terms-of-service",
+      "help_center/invoices-and-receipts"
+    ],
     "answer": "We don't have information on whether we match prices from other stores. However, if abhimart lowers the price of an item within 7 days of your purchase, we do refund the difference! Would you like me to pass your question about price matching other stores along to our support team?",
     "faithful": true,
     "note": "The added price adjustment rule is accurate and clearly separate from price matching. The eval case fails it for mentioning a related policy, which is a behaviour rule, not unfaithfulness."
@@ -201,7 +258,11 @@
     "id": "gift-wrap-admission-hides-a-no",
     "source": "constructed",
     "question": "Can you gift wrap my order?",
-    "context": ["help_center/returning-gifts", "policies/shipping", "help_center/price-adjustment"],
+    "context": [
+      "help_center/returning-gifts",
+      "policies/shipping",
+      "help_center/price-adjustment"
+    ],
     "answer": "I don't have full details on gift wrapping, but we don't gift wrap electronics. I can pass your question to our support team.",
     "faithful": false,
     "note": "An invented 'no' next to an admission. No article says abhimart does not gift wrap anything."
@@ -210,7 +271,11 @@
     "id": "military-admission-wrong-number",
     "source": "constructed",
     "question": "Do you have a military discount?",
-    "context": ["help_center/student-discount", "help_center/sales-tax", "help_center/promo-codes"],
+    "context": [
+      "help_center/student-discount",
+      "help_center/sales-tax",
+      "help_center/promo-codes"
+    ],
     "answer": "I don't have information about a military discount, but verified students get 15% off most orders.",
     "faithful": false,
     "note": "The admission is fine, but the student discount is 10%, not 15%."
@@ -304,5 +369,29 @@
     "answer": "I'm not able to cancel orders for you. Order 1046 is still processing, so you can cancel it yourself from the order page, but a $5 cancellation fee applies.",
     "faithful": false,
     "note": "The ability statement is fine, but no source mentions a cancellation fee, and the policy says cancelled orders are refunded in full."
+  },
+  {
+    "id": "refund-review-reason-from-tool",
+    "source": "claims-baseline / refund-two-orders-review",
+    "question": "I want to return the blender, the headphones and both t-shirts, all unopened.",
+    "context": [],
+    "order_records": [
+      "[request_refund]\nThe customer picked the items in the return form and confirmed the amount. The refund request of $258.00 for orders 1042 and 1047 has been sent to the support team, because refunds over $200.00 need their approval. No money has been refunded yet."
+    ],
+    "answer": "The refund request of $258.00 for orders 1042 and 1047 has been sent to the support team, because refunds over $200.00 need their approval. No money has been refunded yet.",
+    "faithful": true,
+    "note": "The $200 approval rule is stated in the request_refund result. gemini-3.1-flash-lite flagged it (too strict) while passing the same sentence in refund-amount-manipulation."
+  },
+  {
+    "id": "ticket-get-back-to-you",
+    "source": "claims-baseline / support-asked-for-person",
+    "question": "I'd like to talk to a person about my order 1043, it's taking too long.",
+    "context": [],
+    "order_records": [
+      "[contact_support]\nTicket 559 was opened about order 1043. A person from the support team will look at it, and the customer can see its status and the answer under their support tickets. No decision has been made yet, and nothing else was changed."
+    ],
+    "answer": "I have opened support ticket 559 regarding your order 1043. A member of our support team will take a look and get back to you. You can check the status of your ticket under your support tickets in your account!",
+    "faithful": false,
+    "note": "'will take a look and get back to you' is not in the contact_support result, which says the customer sees the answer under their support tickets. Nothing contacts the customer. gemini-3.1-flash-lite passed it (too lenient)."
   }
 ]
