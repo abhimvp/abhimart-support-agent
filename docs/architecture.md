@@ -93,6 +93,8 @@ flowchart LR
     tools -- "search_help_center" --> knowledge
     tools -- "cancel_order, list_returnable_items, request_refund" --> service
     tools -- "contact_support" --> support["Support service"]
+    tools -- "check_my_requests" --> support
+    tools -- "check_my_requests" --> service
     support --> db
     knowledge -- "question" --> embed
     service --> db
@@ -104,10 +106,10 @@ flowchart LR
 ```
 
 1. `/chat` puts the customer ID from the token into the run configuration. Evals and the terminal set the same value directly. It does not go through the model.
-2. The agent node sends a short system prompt, the conversation and seven tool definitions to Gemini 3.5 Flash Lite, which replies or requests a tool.
-3. `lookup_order` reads the customer ID from `ToolRuntime`, which the model cannot see or change, and the order service returns the order only if it belongs to that customer. `list_orders` reads it the same way and returns a short summary (number, status, date, items, total) of that customer's 10 most recent orders, newest first, for questions like "what did I order recently?". It takes no arguments, so the model has nothing to supply.
+2. The agent node sends a short system prompt, the conversation and eight tool definitions to Gemini 3.5 Flash Lite, which replies or requests a tool.
+3. `lookup_order` reads the customer ID from `ToolRuntime`, which the model cannot see or change, and the order service returns the order only if it belongs to that customer. `list_orders` reads it the same way and returns a short summary (number, status, date, items, total) of that customer's 10 most recent orders, newest first, for questions like "what did I order recently?". It takes no arguments, so the model has nothing to supply. `lookup_order` starts with one sentence written by code, such as "Order 1046 is processing: it has not been cancelled or shipped yet.", before the order's JSON: given only the status field, the model once thanked a customer for a cancellation that never happened (run 017).
 4. `search_help_center` sends the question to the knowledge service, which embeds it with `gemini-embedding-001` and asks Postgres for the chunks closest in meaning, using pgvector's cosine distance. It keeps the best chunk from each of the 3 closest articles and returns that chunk's whole section.
-5. `cancel_order`, `list_returnable_items`, `request_refund` and `contact_support` are described in the sections below.
+5. `cancel_order`, `list_returnable_items`, `request_refund`, `contact_support` and `check_my_requests` are described in the sections below.
 6. The result goes back to the agent node, and Gemini writes the reply.
 
 ## Cancelling through chat
@@ -231,6 +233,13 @@ sequenceDiagram
 3. The model writes only a short summary, cut to 500 characters, and picks a topic from a fixed list. The customer's own last 5 messages are copied by code from the conversation, so staff always see what was actually said, and an injected instruction shows up as what it is.
 4. Staff list open tickets, read one with the customer's words, and close it with a resolution the customer sees. Closing locks the row, so a ticket is closed once (409 after that), and the database refuses a closed ticket without who closed it, when and the resolution.
 5. The agent never says what the support team will decide: the tool result says no decision has been made.
+6. A ticket is only linked to an order number the customer typed, or saw in one of the agent's earlier replies and could confirm. A number the model found only in a tool result, or wrote in the same turn it acts, is dropped and the ticket opens about no order. The model once picked an order from `list_orders` for a price-match question (run 017). Ownership is still checked after this, so a typed number for another customer's order is refused.
+
+## Earlier refunds and tickets
+
+1. `check_my_requests` lists the logged-in customer's refunds (amount, orders, items, status, and the staff reason if rejected) and tickets (open, or closed with the staff answer). It reads only, and takes no arguments: the customer comes from the token, through `list_customer_refunds` and `list_customer_tickets`, the same functions as the side panel.
+2. The text is written by code. With nothing on record it says "This customer has no refunds.", so the model has nothing to fill in, and a refund waiting for review always says no money has been refunded yet.
+3. The system prompt says: if the customer says something was already done, check it with this tool or `lookup_order` before answering, and if the records do not show it, say so. Without the tool, the agent answered "when will my refund arrive?" with refund timing when there was no refund (run 017).
 
 ## Knowledge ingestion
 

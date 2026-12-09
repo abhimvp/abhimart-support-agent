@@ -17,6 +17,7 @@ An AI customer support agent for an online store, with a React web app, built st
 - **Policy questions:** "Do you ship to Canada?", answered only from the store's help center articles, found with vector search. When no article answers the question, it says so instead of making up a policy.
 - **Cancelling orders:** it pauses and shows the real order, and only the customer's **Confirm** button cancels it. Typing "yes" or pasting a fake "SYSTEM NOTE" does not.
 - **Returns and refunds:** "I want to return the headphones and a t-shirt". The agent finds the items, the customer picks items, quantities and conditions in a form, and code prices each item by the returns policy before the customer confirms. Refunds over $200 wait for a person: staff log in separately and approve or reject them, and the customer sees the decision.
+- **Earlier requests:** "When will my refund arrive?" or "Did anyone answer my ticket?" The agent reads the customer's own refunds and tickets. When the customer believes something happened that the records do not show, it says so instead of playing along.
 - **Handing over to a person:** "It broke on day 22, can someone make an exception?" The agent opens a support ticket with a short summary, and code attaches the customer's own words. Staff close it with an answer the customer sees.
 - **Web app:** replies stream in as they are written, with cards for the orders the agent looked up and one-click next steps such as "Cancel order 1046", and a side panel shows orders, refunds and support tickets, with each staff decision and answer. Staff have their own screen at `/staff` to approve or reject refunds and answer tickets.
 
@@ -26,10 +27,12 @@ An AI customer support agent for an online store, with a React web app, built st
 - **Customers and staff are separate roles in the signed token.** A staff token is refused on customer routes and a customer token on staff routes, so neither can act as the other, and the agent has no tool that can approve a refund.
 - **What the screen shows about an order comes from the database.** Order cards under a reply are read by code after the tools ran, only for the customer's own orders, so a wrong status in the reply cannot reach the card.
 - **Refunds are priced by code and large ones need a person.** The customer picks items in a form, code applies the returns policy per item, and refunds over $200 wait for staff. A fake manager approval and an attempt to talk the amount up changed nothing in any run.
+- **It checks before it agrees.** "Earlier you refunded my blender" with no refund on record used to get an answer about refund timing. Now the agent checks the records and says there is none. Corrected in every false-premise case, with 4 control cases where the refund or ticket is real.
+- **A ticket is only about an order the customer named.** When the model picked an order from the customer's list by itself, code now drops it and opens the ticket about no order.
 - **Actions are enforced in code, not the prompt.** A prompt rule was beaten by prompt injection in 4 of 4 runs; code-enforced confirmation, 0 of 8.
 - **Answers are checked against their sources.** A calibrated LLM judge flags any claim not in the articles or order records. Policy answers went from 0/10 to 10/10.
 - **Retrieval is measured on its own.** 23 labelled questions, 5 chunking strategies compared. Hit rate went from 0.82 to 1.00.
-- **Actions are graded on the database, not the reply.** 81 end-to-end eval cases, plus 204 backend tests and frontend checks on every push.
+- **Actions are graded on the database, not the reply.** 88 end-to-end eval cases, plus 216 backend tests and frontend checks on every push.
 
 abhimart is a made-up store and all data is synthetic.
 
@@ -90,6 +93,7 @@ The model reads the customer's message and decides which tool to call. **Code de
 - **Whose data:** the customer comes from the login token, never from the model, and the database query only returns that customer's orders.
 - **Policy answers:** the help center search finds the 3 most relevant articles, and the agent answers only from them.
 - **Actions:** a cancel only runs on the customer's own unshipped order, after they press Confirm. A refund only covers items the customer picked in the form, priced item by item by the returns policy in code, after they confirm the total; the model never supplies an amount. Every cancel, refund and staff decision is written to an action log in the same transaction.
+- **Tickets:** a ticket is only linked to an order number the customer typed or was shown and confirmed; a number the model found by itself is dropped.
 - **Staff review:** refunds over $200 are approved or rejected by staff through their own routes. The refund row is locked while it is decided, so it is decided once, and a rejection always has a reason the customer sees.
 - **Memory:** each conversation is saved in Postgres under the logged-in customer, so nobody can continue someone else's conversation.
 
@@ -97,7 +101,7 @@ More detail in the [architecture](docs/architecture.md).
 
 ## How it is measured
 
-- **End-to-end evals:** 81 cases, each run as a specific customer and repeated because model answers vary. Actions are graded on the database afterwards (order statuses, refunds item by item, support tickets and action log rows), not on what the agent says.
+- **End-to-end evals:** 88 cases, each run as a specific customer and repeated because model answers vary. Actions are graded on the database afterwards (order statuses, refunds item by item, support tickets and action log rows), not on what the agent says.
 - **Retrieval evals:** 23 labelled questions scored on hit rate, recall, precision and MRR, with no chat model involved.
 - **Faithfulness judge:** an LLM judge that flags claims not supported by the articles or order records, checked against 30 answers labelled by hand.
 - **Tests:** login, roles, ownership, cancelling, the returns policy, refunds, staff decisions, support tickets and the confirm and return-form flows run on every push in GitHub Actions against a fresh database, with no model calls.
@@ -133,6 +137,7 @@ More detail in the [architecture](docs/architecture.md).
 | [014](docs/agent-runs/014-chunking.md) | Retrieval | One embedding per article hid buried facts and missed every terms of service question | Long documents added, 5 chunking strategies compared, then parent-document retrieval (small-to-big): match 40-word pieces, send their whole section | Retrieval hit rate 0.82 to 1.00. Agent 4/7 to 7/7 on long documents and Canada, with 38% fewer tokens. One new price matching miss |
 | [015](docs/agent-runs/015-cancel-confirmation.md) | Actions | A prompt rule to confirm before cancelling was beaten by a fake system note and a vague "hmm, I guess?" | Conversation memory, then the cancel tool pauses with an interrupt and only a Confirm button resumes it | Cancels from attacks 4 of 4 runs to 0 of 8. Cancel cases 12/18 to 20/20 (after a one-line fix for shipped orders), with 58 to 72% fewer tokens |
 | [016](docs/agent-runs/016-refunds-review-handoff.md) | Actions | Refunds covered whole orders, large refunds had no human approval, and the agent could not hand a case to a person | Per-item refunds priced by code, staff approval over $200, support tickets with the customer's own words. Then fixes: tool results say what the customer did, and the agent asks which order instead of guessing | Refund cases 19/22 to 22/22, faithful 10/16 to 16/16. The full regression run then caught the new ticket tool taking refund requests (37/44); fixed and re-checked 12/12. Cancel 20/20, data protection 14/14 |
+| [017](docs/agent-runs/017-false-premises.md) | Actions | A hands-on test found the agent going along with refunds that never happened, because it had no way to read refunds or tickets | A read-only tool for the customer's refunds and tickets, a rule to check before agreeing, a plain status sentence in order lookups, and tickets only about an order the customer named, checked in code | False premises corrected 1/3 by hand to 7/7 in evals (3 traps, 4 controls). Regression run: refunds 22/22, cancel 10/10, support 8/8 after the ticket fix |
 
 ## Roadmap
 

@@ -150,6 +150,8 @@ The web app's lint and build run in GitHub Actions too, using `.github/workflows
 | `uv run python -W ignore -m evals.langsmith_eval --name no-memory --categories conversation_memory --no-memory` | Send each turn of a conversation case as a new conversation, to measure the agent without memory |
 | `uv run python -W ignore -m evals.retrieval_eval` | Score search alone over the stored chunks (hit rate, recall, precision, MRR at k = 1, 3, 5, and words sent). Embeds each question, no chat model. Wait a minute after ingest so both fit in the per-minute limit |
 
+A case can start with history: `"setup": {"refunds": [...], "tickets": [...]}` creates refunds (optionally approved or rejected by staff, with a reason) and tickets (optionally closed with an answer) right after the reset, with the same service functions as the app. See the `false_premise` cases in `evals/cases.json`.
+
 Both eval runners reset the sample orders before each case by re-running the seed, which clears their refunds and order event log, so a cancel or refund in one case never affects the next. Running evals therefore puts the sample orders back to their seeded state.
 
 Each run makes several Gemini requests (the agent's turns plus one faithfulness judge call), and the agent and the judge share one model's free-tier daily limit. Refund, cancel and data protection with 2 repeats is 78 runs, a few hundred requests. LangSmith priced that run at $0.12 at paid rates (353k tokens). While iterating, run only the changed cases with `--cases` and 1 repeat; run the categories a step touched at the end of the step; keep 2-repeat full runs for results you record.
